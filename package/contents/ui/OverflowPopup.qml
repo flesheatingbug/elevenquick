@@ -23,6 +23,26 @@ PlasmaCore.Dialog {
         width: implicitWidth
         height: implicitHeight
 
+        // Drop an icon from the panel in here to hide it.
+        DropArea {
+            id: hideDrop
+            anchors.fill: parent
+            keys: ["application/x-elevenquick-tray"]
+            onDropped: drop => {
+                const key = drop.getDataAsString("application/x-elevenquick-tray");
+                if (key && dlg.tray.shown.indexOf(key) >= 0) dlg.tray.setMode(dlg.tray.idOf(key), "hidden");
+                drop.accept(Qt.MoveAction);
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Kirigami.Units.smallSpacing
+            color: "transparent"
+            border.width: 2
+            border.color: Kirigami.Theme.highlightColor
+            visible: hideDrop.containsDrag
+        }
+
         // Close the box when an app menu opens from it (the menu anchors to the arrow).
         Connections {
             target: dlg.tray
@@ -47,6 +67,7 @@ PlasmaCore.Dialog {
                         showPin: true
                         iconSize: Kirigami.Units.iconSizes.smallMedium
                         onUsed: dlg.visible = false
+                        onDragEnded: if (dlg.tray.hidden.indexOf(modelData) < 0) dlg.visible = false
                         onPinClicked: dlg.tray.setMode(dlg.tray.idOf(modelData), "shown")
                     }
                 }

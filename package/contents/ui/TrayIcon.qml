@@ -13,6 +13,7 @@ Item {
 
     signal used()        // left/middle click: lets the overflow box close
     signal pinClicked()
+    signal dragEnded()
 
     readonly property var d: tray.dataOf(source)
     readonly property bool attention: d.status === "NeedsAttention"
@@ -59,6 +60,12 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            drag.target: dragProxy
+            drag.threshold: Kirigami.Units.gridUnit / 2
+            onPressed: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    icon.grabToImage(r => dragProxy.Drag.imageSource = r.url);
+            }
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) {
                     ti.tray.contextMenu(ti.source, ti);
@@ -75,6 +82,19 @@ Item {
                 ti.tray.scroll(ti.source, horiz ? wheel.angleDelta.x : wheel.angleDelta.y, horiz);
             }
         }
+    }
+
+    // Dragging: the proxy carries the item key; drop targets are the panel and the arrow box.
+    Item {
+        id: dragProxy
+        width: ti.iconSize; height: ti.iconSize
+        Drag.active: ma.drag.active
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.MoveAction
+        Drag.hotSpot.x: width / 2
+        Drag.hotSpot.y: height / 2
+        Drag.mimeData: ({ "application/x-elevenquick-tray": ti.source })
+        Drag.onDragFinished: dropAction => { dragProxy.x = 0; dragProxy.y = 0; ti.dragEnded(); }
     }
 
     // Small "pin to panel" button (overflow box only)

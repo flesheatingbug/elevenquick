@@ -77,6 +77,17 @@ Item {
                 onPressed: arrowBtn.wasOpen = overflow.visible
                 onClicked: overflow.visible = !arrowBtn.wasOpen
             }
+            // Drag a panel icon over the arrow: the box opens so you can drop it inside.
+            DropArea {
+                anchors.fill: parent
+                keys: ["application/x-elevenquick-tray"]
+                onEntered: overflow.visible = true
+                onDropped: drop => {
+                    const key = drop.getDataAsString("application/x-elevenquick-tray");
+                    if (key) compact.tray.setMode(compact.tray.idOf(key), "hidden");
+                    drop.accept(Qt.MoveAction);
+                }
+            }
         }
 
         // ---- Pinned app tray icons ----------------------------------------
@@ -135,6 +146,29 @@ Item {
                 }
             }
         }
+    }
+
+    // Drop an icon from the arrow box anywhere on the panel button to pin it.
+    DropArea {
+        id: pinDrop
+        anchors.fill: parent
+        z: -1
+        keys: ["application/x-elevenquick-tray"]
+        onDropped: drop => {
+            const key = drop.getDataAsString("application/x-elevenquick-tray");
+            if (key && compact.tray.hidden.indexOf(key) >= 0) compact.tray.setMode(compact.tray.idOf(key), "shown");
+            drop.accept(Qt.MoveAction);
+            overflow.visible = false;
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: 6
+        color: "transparent"
+        border.width: 2
+        border.color: Kirigami.Theme.highlightColor
+        visible: pinDrop.containsDrag
     }
 
     OverflowPopup {

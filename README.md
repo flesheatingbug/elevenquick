@@ -41,7 +41,8 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 ### 🧩 System tray
 - App tray icons (Bitwarden, Steam, Discord, KDE Connect and so on) right in the panel
 - Icons you don't pin hide behind a neat **overflow arrow**
-- Pin an icon with one click from the arrow box
+- **Drag icons** onto the arrow to hide them, or out of the box onto the panel to pin them
+- Or pin an icon with one click from the arrow box
 - Per-app: *Show*, *Only when it needs attention*, or *Hide*
 - Left-click, right-click menus, middle-click and scrolling all go to the app
 - Icons pulse when an app needs your attention
