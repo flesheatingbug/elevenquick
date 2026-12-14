@@ -59,6 +59,25 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 </td>
 <td valign="top">
 
+### 🔔 Notifications
+- Your notifications right in the widget, so you don't need Plasma's Notifications widget
+- Close, clear all, click to open, action buttons, Do not disturb
+- Unread count in the panel
+- **Pop-ups included**: shown automatically when Plasma's Notifications widget isn't there, so you never get two
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🕒 Clock and calendar
+- Optional panel clock: system, 24-hour, 12-hour or your own time and date formats, seconds, size, bold
+- Click it for a calendar (with your notifications above it, Windows 11 style)
+- Week numbers and first day of the week
+
+</td>
+<td valign="top">
+
 ### 🎨 Make it yours
 - **Theme presets:** Modern, **Breeze** (matches Plasma's default look), Windows 11 and Minimal
 - Pill or Windows 11-style tiles
@@ -101,7 +120,7 @@ cd elevenquick
 sh install.sh
 ```
 
-> 💡 This widget can replace Plasma's own System Tray. If you keep both, app icons show up twice. Either remove Plasma's tray, or keep it just for the clipboard and notifications and hide its app entries (System Tray settings → Entries).
+> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or keep it just for the clipboard and hide its app entries (System Tray settings → Entries). Turn the clock on in *Configure → Clock & Notifications*.
 
 ### Requirements
 

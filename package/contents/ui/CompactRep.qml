@@ -20,6 +20,11 @@ Item {
         if (cfg.compactShowNetwork) a.push(qs.netIcon);
         if (cfg.compactShowVolume && qs.hasVolume) a.push(qs.volumeIcon);
         if (cfg.compactShowBattery && qs.hasBattery) a.push(qs.batteryIcon);
+        // Without the clock, the bell shows here when something is unread or DND is on.
+        if (qs.notifInQs && qs.notif && cfg.notifBadge) {
+            if (qs.notif.active) a.push("notifications-disabled");
+            else if (qs.notif.unread > 0) a.push("notification-active");
+        }
         if (a.length === 0) a.push(cfg.compactIcon || "preferences-system");
         return a;
     }
@@ -46,6 +51,15 @@ Item {
         flow: compact.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
         rowSpacing: 0
         columnSpacing: 0
+
+        // ---- Clock (left) --------------------------------------------------
+        Loader {
+            active: compact.cfg.clockEnabled && compact.cfg.clockPosition === 1
+            visible: active
+            sourceComponent: clockComp
+            Layout.preferredWidth: item ? item.implicitWidth : 0
+            Layout.preferredHeight: item ? item.implicitHeight : 0
+        }
 
         // ---- Overflow arrow ----------------------------------------------
         Item {
@@ -146,7 +160,26 @@ Item {
                 }
             }
         }
+
+        // ---- Clock (right) -------------------------------------------------
+        Loader {
+            active: compact.cfg.clockEnabled && compact.cfg.clockPosition !== 1
+            visible: active
+            sourceComponent: clockComp
+            Layout.preferredWidth: item ? item.implicitWidth : 0
+            Layout.preferredHeight: item ? item.implicitHeight : 0
+        }
     }
+
+    Component {
+        id: clockComp
+        ClockButton {
+            qs: compact.qs
+            vertical: compact.vertical
+            thickness: compact.thickness
+        }
+    }
+    Component.onCompleted: qs.compactItem = compact
 
     // Drop an icon from the arrow box anywhere on the panel button to pin it.
     DropArea {

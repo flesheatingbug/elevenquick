@@ -57,6 +57,28 @@
     <entry name="customTiles" type="String"><default>[]</default></entry>
     <entry name="closeOnLaunch" type="Bool"><default>true</default></entry>
 
+    <!-- Clock & calendar -->
+    <entry name="clockEnabled" type="Bool"><default>false</default></entry>
+    <entry name="clockPosition" type="Int"><default>0</default></entry>
+    <entry name="clockTimeFormat" type="Int"><default>0</default></entry>
+    <entry name="clockCustomTime" type="String"><default>HH:mm</default></entry>
+    <entry name="clockShowSeconds" type="Bool"><default>false</default></entry>
+    <entry name="clockShowDate" type="Bool"><default>true</default></entry>
+    <entry name="clockDateFormat" type="Int"><default>0</default></entry>
+    <entry name="clockCustomDate" type="String"><default>ddd d MMM</default></entry>
+    <entry name="clockStacked" type="Bool"><default>true</default></entry>
+    <entry name="clockAlign" type="Int"><default>0</default></entry>
+    <entry name="clockFontSize" type="Int"><default>0</default></entry>
+    <entry name="clockBold" type="Bool"><default>false</default></entry>
+    <entry name="calendarWeekNumbers" type="Bool"><default>false</default></entry>
+    <entry name="calendarFirstDay" type="Int"><default>0</default></entry>
+
+    <!-- Notifications -->
+    <entry name="notifEnabled" type="Bool"><default>true</default></entry>
+    <entry name="notifPlace" type="Int"><default>0</default></entry>
+    <entry name="notifPopups" type="Int"><default>0</default></entry>
+    <entry name="notifBadge" type="Bool"><default>true</default></entry>
+
     <!-- Updates -->
     <entry name="autoCheckUpdates" type="Bool"><default>true</default></entry>
   </group>

@@ -23,6 +23,11 @@ ConfigModel {
         source: "configCustom.qml"
     }
     ConfigCategory {
+        name: i18n("Clock & Notifications")
+        icon: "preferences-system-time"
+        source: "configClock.qml"
+    }
+    ConfigCategory {
         name: i18n("Updates")
         icon: "update-none"
         source: "configUpdates.qml"
