@@ -110,6 +110,22 @@ Item {
             }
         }
 
+        // Notifications (when they aren't in the clock's popup)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            visible: full.qs.notifInQs
+            color: Kirigami.Theme.textColor
+            opacity: 0.1
+        }
+        NotificationList {
+            Layout.fillWidth: true
+            visible: full.qs.notifInQs
+            qs: full.qs
+            maxHeight: Kirigami.Units.gridUnit * 14
+            onDone: full.qs.expanded = false
+        }
+
         // Shortcuts (bottom)
         Loader {
             Layout.fillWidth: true

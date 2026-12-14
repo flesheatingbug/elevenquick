@@ -43,13 +43,87 @@ PlasmoidItem {
 
     // --------------------------------------------------------------- backends
     Loader { id: paLoader; source: "backends/AudioBackend.qml" }
-    Loader { id: notifLoader; source: "backends/NotifBackend.qml" }
+    Loader {
+        id: notifLoader
+        source: "backends/NotifBackend.qml"
+        onLoaded: item.qs = root
+    }
+    Binding { target: notifLoader.item; property: "hostPopups"; value: root.hostPopups; when: notifLoader.status === Loader.Ready }
     readonly property var pa: paLoader.status === Loader.Ready && paLoader.item && paLoader.item.hasSink ? paLoader.item : null
     readonly property var notif: notifLoader.status === Loader.Ready ? notifLoader.item : null
 
     // App tray icons (StatusNotifierItems), shown in the panel
     TrayModel { id: trayModel; qs: root }
     property alias tray: trayModel
+
+    // ---------------------------------------------------------- notifications
+    // Where the notification list lives: in the clock's popup or in this popup.
+    readonly property bool notifInClock: cfg.notifEnabled && cfg.clockEnabled && cfg.notifPlace !== 1
+    readonly property bool notifInQs: cfg.notifEnabled && !notifInClock
+    // Pop-ups: "Automatic" draws them only when Plasma's own Notifications widget
+    // isn't in any panel (or system tray), so you never get two of each.
+    property bool plasmaNotifWidget: true
+    readonly property bool hostPopups: cfg.notifPopups === 1 || (cfg.notifPopups === 0 && !plasmaNotifWidget)
+    function checkNotifWidget() {
+        run("grep -qsx 'plugin=org.kde.plasma.notifications' \"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\" && echo 1 || echo 0",
+            out => { const v = out.trim(); if (v === "0" || v === "1") plasmaNotifWidget = v === "1"; });
+    }
+    Timer { interval: 30000; repeat: true; running: root.cfg.notifPopups === 0; triggeredOnStart: true; onTriggered: root.checkNotifWidget() }
+
+    // Screen area the pop-ups may use, and where this widget sits on it.
+    property Item compactItem: null
+    readonly property rect screenRect: {
+        const c = Plasmoid.containment;
+        if (!c || !c.availableScreenRect || !c.screenGeometry) return Qt.rect(0, 0, 0, 0);
+        return Qt.rect(c.screenGeometry.x + c.availableScreenRect.x, c.screenGeometry.y + c.availableScreenRect.y,
+                       c.availableScreenRect.width, c.availableScreenRect.height);
+    }
+    // Which screen corner is nearest this widget: { top, left }.
+    function nearestCorner() {
+        const loc = Plasmoid.location;
+        const it = compactItem;
+        const win = it ? it.Window.window : null;
+        let fx = 1, fy = 1;
+        if (it && win && win.width > 0 && win.height > 0) {
+            const p = it.mapToItem(null, it.width / 2, it.height / 2);
+            fx = p.x / win.width;
+            fy = p.y / win.height;
+        }
+        if (loc === PlasmaCore.Types.LeftEdge) return { top: fy < 0.5, left: true };
+        if (loc === PlasmaCore.Types.RightEdge) return { top: fy < 0.5, left: false };
+        return { top: loc === PlasmaCore.Types.TopEdge, left: fx < 0.5 };
+    }
+
+    // ------------------------------------------------------------------ clock
+    property date now: new Date()
+    Timer {
+        interval: 1000; repeat: true; triggeredOnStart: true
+        running: root.cfg.clockEnabled
+        onTriggered: root.now = new Date()
+    }
+    readonly property string clockTimeFormat: {
+        const sec = cfg.clockShowSeconds;
+        switch (cfg.clockTimeFormat) {
+        case 1: return sec ? "HH:mm:ss" : "HH:mm";
+        case 2: return sec ? "h:mm:ss AP" : "h:mm AP";
+        case 3: return cfg.clockCustomTime || "HH:mm";
+        }
+        let f = Qt.locale().timeFormat(Locale.ShortFormat);
+        if (sec && f.indexOf("s") < 0) f = f.replace(/(mm)/, "$1:ss");
+        if (!sec) f = f.replace(/[:.]ss/, "");
+        return f.replace(/\s*t+\s*/g, " ").trim();   // no time zone name
+    }
+    readonly property string clockDateFormat: {
+        switch (cfg.clockDateFormat) {
+        case 1: return "ddd d MMM";
+        case 2: return Qt.locale().dateFormat(Locale.LongFormat);
+        case 3: return "yyyy-MM-dd";
+        case 4: return cfg.clockCustomDate || "ddd d MMM";
+        }
+        return Qt.locale().dateFormat(Locale.ShortFormat);
+    }
+    readonly property string clockTime: Qt.locale().toString(now, clockTimeFormat)
+    readonly property string clockDate: Qt.locale().toString(now, clockDateFormat)
 
     // ------------------------------------------------------------------ audio
     readonly property bool hasVolume: pa !== null || st.vol !== undefined
@@ -138,7 +212,11 @@ PlasmoidItem {
     // ------------------------------------------------- popup sub-pages (wifi, bt)
     property string page: ""
     property var wifiCache: []
-    onExpandedChanged: if (!expanded) page = ""
+    onExpandedChanged: {
+        if (expanded) return;
+        page = "";
+        if (notifInQs && notif) notif.markAllRead();
+    }
     readonly property string netHelper: decodeURIComponent(
         Qt.resolvedUrl("../code/net.py").toString().replace(/^file:\/\//, ""))
     function net(args, cb) { run("python3 " + q(netHelper) + " " + args, cb); }
