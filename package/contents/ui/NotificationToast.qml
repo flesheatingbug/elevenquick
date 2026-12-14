@@ -30,6 +30,14 @@ PlasmaCore.Dialog {
         implicitWidth: width
         implicitHeight: height
 
+        // A Dialog only takes Items as children, so the timer lives in here.
+        Timer {
+            id: timer
+            interval: toast.timeoutMs
+            running: toast.visible && interval > 0 && !card.hovered
+            onTriggered: toast.expired()
+        }
+
         NotificationCard {
             id: card
             anchors { fill: parent; margins: Kirigami.Units.smallSpacing }
@@ -67,10 +75,4 @@ PlasmaCore.Dialog {
         }
     }
 
-    Timer {
-        id: timer
-        interval: toast.timeoutMs
-        running: toast.visible && interval > 0 && !card.hovered
-        onTriggered: toast.expired()
-    }
 }
