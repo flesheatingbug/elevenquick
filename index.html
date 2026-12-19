@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eleven Quick Settings — quick settings and system tray for KDE Plasma</title>
-<meta name="description" content="A sleek, modern quick settings panel and system tray for KDE Plasma 6.">
+<meta name="description" content="A sleek, modern quick settings panel, system tray, notification centre and clock for KDE Plasma 6.">
 <meta property="og:title" content="Eleven Quick Settings — quick settings and system tray for KDE Plasma">
-<meta property="og:description" content="A sleek, modern quick settings panel and system tray for KDE Plasma 6.">
+<meta property="og:description" content="A sleek, modern quick settings panel, system tray, notification centre and clock for KDE Plasma 6.">
 <meta property="og:image" content="https://raw.githubusercontent.com/flesheatingbug/elevenquick/main/docs/hero.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -158,6 +158,8 @@ h2 { font-size: clamp(32px, 4.5vw, 50px); line-height: 1.1; letter-spacing: -.02
 .ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .card h3 { margin: 0 0 6px; font-size: 19px; }
 .card p { margin: 0; color: var(--sub); font-size: 15.5px; }
+.card .new { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; vertical-align: middle;
+  padding: 2px 8px; margin-left: 6px; border-radius: 999px; background: rgba(76,194,255,.16); color: #4cc2ff; }
 
 /* split rows */
 .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
@@ -351,7 +353,7 @@ footer a:hover { color: var(--text); }
     <div class="logo-wrap"><img src="docs/icon.svg" alt="Eleven Quick Settings icon"></div>
     <div class="pill"><span class="dot"></span>Latest release <b id="ver">v1.5.0</b> · free &amp; open source</div>
     <h1>Everything you toggle,<br><span class="grad">one click away.</span></h1>
-    <p class="lead">Eleven Quick Settings puts toggles, sliders, app shortcuts and your tray icons in one tidy, fully configurable widget for KDE Plasma 6.</p>
+    <p class="lead">Eleven Quick Settings puts toggles, sliders, app shortcuts, your tray icons, notifications and a clock with a calendar in one tidy, fully configurable widget for KDE Plasma 6.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/flesheatingbug/elevenquick/raw/main/releases/elevenquick.plasmoid">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10.5M7 10l5 5 5-5M5 19.5h14"/></svg>
@@ -384,13 +386,16 @@ footer a:hover { color: var(--text); }
   <div class="wrap">
     <div class="center reveal">
       <div class="eyebrow">Features</div>
-      <h2>Quick settings and tray,<br>done properly.</h2>
+      <h2>Quick settings, tray, notifications<br>and clock, done properly.</h2>
       <p class="section-lead">Tiles your PC can't use hide themselves, so a desktop never shows a Wi-Fi tile it doesn't need.</p>
     </div>
     <div class="grid">
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 9.5a12 12 0 0 1 16 0 M7 13a7.5 7.5 0 0 1 10 0 M10 16.5a3 3 0 0 1 4 0 M12 19.5h.01"/></svg></div><h3>Wi-Fi in the popup</h3><p>Pick a network and connect right there, password box included.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/></svg></div><h3>Bluetooth devices</h3><p>Connect devices in the popup; Add device… opens KDE's pairing wizard.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M7 7.5h10a4.5 4.5 0 0 1 0 9H7a4.5 4.5 0 0 1 0-9z M16.5 9.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5z"/></svg></div><h3>All the toggles</h3><p>Network, Airplane mode, Power saver, Night light, Dark mode, Do not disturb, Microphone and more.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0"/></svg></div><h3>Notifications <span class="new">New</span></h3><p>Your notifications live in the widget: actions, clear all, Do not disturb and an unread count. It shows the pop-ups too, so Plasma's Notifications widget can go.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 1 1 0-17z M12 7.5V12l3 2"/></svg></div><h3>Clock <span class="new">New</span></h3><p>An optional panel clock: system, 24-hour, 12-hour or your own time and date formats, with seconds, size and bold.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6.5h16v13.5H4z M4 10.5h16 M8.5 4v4 M15.5 4v4 M8 14h.01 M12 14h.01 M16 14h.01 M8 17h.01 M12 17h.01"/></svg></div><h3>Calendar <span class="new">New</span></h3><p>Click the clock for a calendar, with your notifications above it Windows 11 style. Week numbers and first day of the week are up to you.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h9 M17 7h3 M15 5v4 M4 17h3 M11 17h9 M9 15v4 M4 12h14"/></svg></div><h3>Sliders</h3><p>Brightness and volume, with scroll support.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 14h16v6H4z M8 17h.01 M12 17h.01 M16 17h.01 M9 9l3 3 3-3"/></svg></div><h3>System tray</h3><p>App icons in the panel, with the rest tucked behind an overflow arrow. Show, hide or show on attention, per app.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M14 4c3 0 6 3 6 6l-6 6-6-6c0-3 3-6 6-6z M8 13l-3 1-1 4 4-1 1-3 M15 9h.01"/></svg></div><h3>App shortcuts</h3><p>A shortcut grid filled from a searchable list of your apps.</p></div>
