@@ -33,13 +33,14 @@ Item {
         }
     }
 
-    // Sub-page (Wi-Fi / Bluetooth) slides over the main page, same popup size.
+    // Sub-page (Wi-Fi / Bluetooth / Clipboard) slides over the main page, same popup size.
     Loader {
         id: pageLoader
         anchors { fill: parent; margins: full.pad }
         active: full.qs.page !== ""
         visible: active
-        sourceComponent: full.qs.page === "wifi" ? wifiPage : full.qs.page === "bluetooth" ? btPage : null
+        sourceComponent: full.qs.page === "wifi" ? wifiPage : full.qs.page === "bluetooth" ? btPage
+                       : full.qs.page === "clipboard" ? clipPage : null
         opacity: 0
         onLoaded: { opacity = 0; slideIn.restart(); }
         ParallelAnimation {
@@ -50,6 +51,7 @@ Item {
     }
     Component { id: wifiPage; WifiPage { qs: full.qs } }
     Component { id: btPage; BluetoothPage { qs: full.qs } }
+    Component { id: clipPage; ClipboardPage { qs: full.qs } }
 
     ColumnLayout {
         id: content

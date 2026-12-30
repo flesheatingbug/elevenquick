@@ -52,6 +52,14 @@ PlasmoidItem {
     readonly property var pa: paLoader.status === Loader.Ready && paLoader.item && paLoader.item.hasSink ? paLoader.item : null
     readonly property var notif: notifLoader.status === Loader.Ready ? notifLoader.item : null
 
+    // Clipboard history; only while its tile is on, since loading it starts recording.
+    Loader {
+        id: clipLoader
+        active: root.tileKeys.indexOf("clipboard") >= 0
+        source: "backends/ClipboardBackend.qml"
+    }
+    readonly property var clip: clipLoader.status === Loader.Ready ? clipLoader.item : null
+
     // App tray icons (StatusNotifierItems), shown in the panel
     TrayModel { id: trayModel; qs: root }
     property alias tray: trayModel
@@ -234,7 +242,7 @@ PlasmoidItem {
     Timer { interval: 2500; repeat: true; running: root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
     Timer { interval: 20000; repeat: true; running: !root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
 
-    // ------------------------------------------------- popup sub-pages (wifi, bt)
+    // ------------------------------------------------- popup sub-pages (wifi, bt, clipboard)
     property string page: ""
     property var wifiCache: []
     onExpandedChanged: {
@@ -255,6 +263,10 @@ PlasmoidItem {
         if (!cmd) return;
         sh("launch " + q(cmd));
         if (cfg.closeOnLaunch) expanded = false;
+    }
+    function openTileSettings(key, info) {
+        if (key === "clipboard") { expanded = false; if (clip) clip.configure(); }
+        else if (info.settings) openSettings(info.settings);
     }
     function openSettings(kcm) { launch("systemsettings " + kcm); }
     function configure() {
@@ -342,6 +354,7 @@ PlasmoidItem {
             break;
         }
         case "dnd": if (notif) notif.toggle(); break;
+        case "clipboard": page = "clipboard"; break;
         case "mic": toggleMic(); break;
         case "screenshot": expanded = false; sh("launch " + q("sleep 0.4; spectacle -r")); break;
         case "settings": launch("systemsettings"); break;
@@ -395,6 +408,9 @@ PlasmoidItem {
             return { label: i18n("Do not disturb"), sub: onOff(on), icon: on ? "notifications-disabled" : "notifications",
                      active: on, available: notif !== null, settings: "kcm_notifications" };
         }
+        case "clipboard":
+            return { label: i18n("Clipboard"), sub: clip && clip.count > 0 ? i18np("%1 item", "%1 items", clip.count) : i18n("Empty"),
+                     icon: "edit-paste", active: false, available: clip !== null, settings: "", page: "clipboard" };
         case "mic":
             return { label: i18n("Microphone"), sub: micMuted ? i18n("Muted") : i18n("On"),
                      icon: micMuted ? "microphone-sensitivity-muted" : "audio-input-microphone",
