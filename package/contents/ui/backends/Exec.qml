@@ -1,61 +1,53 @@
-// Runs a shell command without blocking the UI. Every call gets its own
-// source name, so two identical commands never collapse into one.
-// The callback receives (stdout, exitCode).
+// Runs a shell command without blocking the UI. The callback receives
+// (stdout, exitCode). Every call runs, also when the same command is still
+// running. Destroying an Exec drops its pending callbacks.
 //
-// A DataSource keeps an entry for every source name it has ever seen, and each
-// one makes later commands slower. So it's replaced every 100 commands, and the
-// old one goes once its last command has finished. Destroying an Exec also
-// drops its pending callbacks.
+// Command names must repeat. Every DataSource in Plasma keeps a property for
+// each source name it has ever seen, never drops one, and rebuilds the whole
+// set for each new name: with a counter in the name, the panel got slower with
+// every command. So a name is used again once Plasma has let go of it.
 import QtQuick
 import org.kde.plasma.plasma5support as P5Support
+import "../lib/util.js" as U
 
 QtObject {
     id: exec
 
-    property int serial: 0
-    property var current: null
+    // Keeps two Execs (say, on two panels) from sharing one run. Numbers are
+    // handed out again too: pages that open and close make a new Exec each time.
+    property int tag: -1
+    Component.onDestruction: if (tag >= 0) U.freeTag(tag)
 
-    readonly property Component sourceMaker: Component {
-        P5Support.DataSource {
-            id: source
+    readonly property P5Support.DataSource source: P5Support.DataSource {
+        id: source
 
-            property var callbacks: ({})
-            property int used: 0
-            property int inflight: 0
-            property bool retired: false
+        property var callbacks: ({})
+        property var used: ({})      // names Plasma still holds
 
-            engine: "executable"
-            connectedSources: []
+        engine: "executable"
+        connectedSources: []
 
-            onNewData: (name, data) => {
-                if (!(name in callbacks))
-                    return;
-                const cb = callbacks[name];
-                delete callbacks[name];
-                disconnectSource(name);
-                inflight -= 1;
-                if (retired && inflight === 0)
-                    destroy();      // happens later, so cb can still run
-                if (cb)
-                    cb(data["stdout"] || "", data["exit code"]);
-            }
+        onNewData: (name, data) => {
+            if (!(name in callbacks) || data["exit code"] === undefined)
+                return;
+            const cb = callbacks[name];
+            delete callbacks[name];
+            disconnectSource(name);
+            if (cb)
+                cb(data["stdout"] || "", data["exit code"]);
         }
+        onSourceRemoved: name => { delete used[name]; }
     }
 
     function run(cmd, cb) {
-        if (!current || current.used >= 100) {
-            if (current) {
-                current.retired = true;
-                if (current.inflight === 0)
-                    current.destroy();
-            }
-            current = sourceMaker.createObject(exec);
-        }
-        serial += 1;
-        const name = cmd + " #" + serial;
-        current.callbacks[name] = cb || null;
-        current.used += 1;
-        current.inflight += 1;
-        current.connectSource(name);
+        if (tag < 0)
+            tag = U.takeTag();
+        let slot = 0, name;
+        do {
+            name = cmd + " #" + tag + "." + slot++;
+        } while (source.used[name]);
+        source.used[name] = true;
+        source.callbacks[name] = cb || null;
+        source.connectSource(name);
     }
 }

@@ -52,7 +52,7 @@ Item {
         }
     }
 
-    // Sub-page (Wi-Fi / Bluetooth) slides over the main page, same popup size.
+    // Sub-page (Wi-Fi / Bluetooth / Clipboard) slides over the main page, same popup size.
     Loader {
         id: pageLoader
         anchors { fill: parent; margins: full.pad }
@@ -62,7 +62,7 @@ Item {
                        : full.qs.page === "power" ? powerPage
                        : full.qs.page === "notifications" ? notifPage
                        : full.qs.page === "sound" ? soundPage : full.qs.page === "mic" ? micPage
-                       : full.qs.page === "speedtest" ? speedPage : null
+                       : full.qs.page === "speedtest" ? speedPage : full.qs.page === "clipboard" ? clipPage : null
         opacity: 0
         onLoaded: { opacity = 0; slideIn.restart(); }
         // Slid with a transform: animating the margins would lay the whole
@@ -82,6 +82,7 @@ Item {
     Component { id: soundPage; Loader { Component.onCompleted: setSource("SoundPage.qml", { qs: full.qs, input: false }) } }
     Component { id: micPage; Loader { Component.onCompleted: setSource("SoundPage.qml", { qs: full.qs, input: true }) } }
     Component { id: speedPage; SpeedTestPage { qs: full.qs } }
+    Component { id: clipPage; ClipboardPage { qs: full.qs } }
 
     Flickable {
         id: flick

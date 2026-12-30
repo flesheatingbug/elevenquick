@@ -154,3 +154,19 @@ function parseNotes(md) {
     });
     return out.filter(s => s.items.length > 0);
 }
+
+// Lowest free number, for Exec.qml. This file is loaded once and shared by
+// every copy of the widget.
+const tags = [];
+
+function takeTag() {
+    let n = 0;
+    while (tags[n])
+        n++;
+    tags[n] = true;
+    return n;
+}
+
+function freeTag(n) {
+    tags[n] = false;
+}

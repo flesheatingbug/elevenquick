@@ -186,7 +186,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
-                        if (tile.hasMore) tile.qs.openSettings(tile.info.settings);
+                        tile.qs.openTileSettings(tile.key, tile.info);
                     } else {
                         tile.activate();
                     }

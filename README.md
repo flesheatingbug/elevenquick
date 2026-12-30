@@ -31,6 +31,7 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 - Live status on each tile, e.g. your connection name
 - Click a tile to switch it, or its arrow to open its page (or let the whole tile open the page)
 - **Media player card** with cover, playback buttons and a seek bar ★
+- **Clipboard history**: search what you copied (text, files, and images if you allow them in *Clipboard settings*) and click to copy it again. It's Plasma's own history, so <kbd>Meta</kbd>+<kbd>V</kbd> shows the same list. Turn the tile on in *Configure → Tiles*
 - Brightness and volume sliders, with scroll support
 - **USB drives**: safe eject right from the popup ★
 - Right-click any tile to open its System Settings page
@@ -153,7 +154,7 @@ cd elevenquick
 sh install.sh
 ```
 
-> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or keep it just for the clipboard and hide its app entries (System Tray settings → Entries). Turn the clock on in *Configure → Clock & Notifications*.
+> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or hide its app entries (System Tray settings → Entries). Turn the clipboard on in *Configure → Tiles* and the clock on in *Configure → Clock & Notifications*.
 
 ### Requirements
 
@@ -204,6 +205,7 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 | App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
 | Updates | `package/contents/code/update.sh`: checks the latest release on GitHub (no API, so no rate limit), verifies its SHA-256, installs with `kpackagetool6` |
 | Checks | `sh check.sh`: the same checks and tests that run on GitHub |
+| Clipboard | Plasma's own clipboard module (Klipper), so nothing is stored twice |
 
 ## 🚢 Releasing (maintainer)
 

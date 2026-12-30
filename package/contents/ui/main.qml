@@ -65,6 +65,14 @@ PlasmoidItem {
     readonly property var notif: ready(notifL)
     readonly property var notifHost: ready(notifHostL)
 
+    // Clipboard history; only while its tile is on, since loading it starts recording.
+    Loader {
+        id: clipLoader
+        active: root.tileKeys.indexOf("clipboard") >= 0
+        source: "backends/ClipboardBackend.qml"
+    }
+    readonly property var clip: clipLoader.status === Loader.Ready ? clipLoader.item : null
+
     // Where the notification history lives: in the clock's popup, in the
     // main popup, or on a page of its own behind the bell button.
     readonly property bool notifShown: cfg.notifEnabled && notifHost !== null
@@ -517,6 +525,10 @@ PlasmoidItem {
         if (cfg.closeOnLaunch)
             expanded = false;
     }
+    function openTileSettings(key, info) {
+        if (key === "clipboard") { expanded = false; if (clip) clip.configure(); }
+        else if (info.settings) openSettings(info.settings);
+    }
     function openSettings(kcm) { launch("systemsettings " + kcm); }
     function configure() {
         expanded = false;
@@ -645,6 +657,7 @@ PlasmoidItem {
         case "saver": setSaver(!saverOn); break;
         case "darkmode": setDark(!darkOn); break;
         case "dnd": if (notif) notif.toggle(); break;
+        case "clipboard": page = "clipboard"; break;
         case "mic": toggleMic(); break;
         case "screenshot": expanded = false; sh("launch " + U.q("sleep 0.4; spectacle -r")); break;
         case "settings": launch("systemsettings"); break;
@@ -715,6 +728,9 @@ PlasmoidItem {
                      active: on, available: notif !== null, settings: "kcm_notifications",
                      page: notifOnPage ? "notifications" : "" };
         }
+        case "clipboard":
+            return { label: i18n("Clipboard"), sub: clip && clip.count > 0 ? i18np("%1 item", "%1 items", clip.count) : i18n("Empty"),
+                     icon: "edit-paste", active: false, available: clip !== null, settings: "", page: "clipboard" };
         case "mic":
             return { label: i18n("Microphone"), sub: micMuted ? i18n("Muted") : i18n("On"),
                      icon: micMuted ? "microphone-sensitivity-muted" : "audio-input-microphone",

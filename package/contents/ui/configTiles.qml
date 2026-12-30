@@ -49,6 +49,7 @@ KCM.SimpleKCM {
         { key: "nightlight", name: i18n("Night light"),      icon: "redshift-status-on" },
         { key: "darkmode",   name: i18n("Dark mode"),        icon: "weather-clear-night" },
         { key: "dnd",        name: i18n("Do not disturb"),   icon: "notifications-disabled" },
+        { key: "clipboard",  name: i18n("Clipboard history"), icon: "edit-paste" },
         { key: "mic",        name: i18n("Microphone"),       icon: "audio-input-microphone" },
         { key: "screenshot", name: i18n("Screenshot"),       icon: "spectacle" },
         { key: "settings",   name: i18n("System Settings"),  icon: "systemsettings" },
