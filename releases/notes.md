@@ -1,4 +1,7 @@
-## New
+## Fixed in 2.0.1
+- After long use, parts of the widget could stop updating, such as the ping on the Network page.
+
+## New in 2.0
 - Lots of features from KimpiegamesYT1's version of this widget. Thank you!
 - Media player card: cover, playback buttons and a seek bar while something is playing.
 - Power & battery page: watts, battery health, power modes and automatic switching.

@@ -21,22 +21,24 @@ QtObject {
     readonly property P5Support.DataSource source: P5Support.DataSource {
         id: source
 
-        property var callbacks: ({})
-        property var used: ({})      // names Plasma still holds
+        // Not plain objects: in Qt 6.10 those can lose entries after a few
+        // hundred "delete"s, and then a command's callback never runs.
+        property var callbacks: new Map()
+        property var used: new Set()      // names Plasma still holds
 
         engine: "executable"
         connectedSources: []
 
         onNewData: (name, data) => {
-            if (!(name in callbacks) || data["exit code"] === undefined)
+            if (!callbacks.has(name) || data["exit code"] === undefined)
                 return;
-            const cb = callbacks[name];
-            delete callbacks[name];
+            const cb = callbacks.get(name);
+            callbacks.delete(name);
             disconnectSource(name);
             if (cb)
                 cb(data["stdout"] || "", data["exit code"]);
         }
-        onSourceRemoved: name => { delete used[name]; }
+        onSourceRemoved: name => { used.delete(name); }
     }
 
     function run(cmd, cb) {
@@ -45,9 +47,9 @@ QtObject {
         let slot = 0, name;
         do {
             name = cmd + " #" + tag + "." + slot++;
-        } while (source.used[name]);
-        source.used[name] = true;
-        source.callbacks[name] = cb || null;
+        } while (source.used.has(name));
+        source.used.add(name);
+        source.callbacks.set(name, cb || null);
         source.connectSource(name);
     }
 }
