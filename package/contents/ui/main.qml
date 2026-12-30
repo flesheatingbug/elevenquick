@@ -3,23 +3,18 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.plasma5support as P5Support
+import "lib/util.js" as U
+import "backends"
+import "shared"
 
 PlasmoidItem {
     id: root
 
     readonly property var cfg: Plasmoid.configuration
-    readonly property string scriptPath: decodeURIComponent(
-        Qt.resolvedUrl("../code/eqs.sh").toString().replace(/^file:\/\//, ""))
+    readonly property string scriptPath: U.localPath(Qt.resolvedUrl("../code/eqs.sh"))
 
-    // ------------------------------------------------------------------ state
-    property var st: ({})            // key=value output of `eqs.sh state`
-    property var customState: ({})   // index -> bool for custom toggle tiles
-    property var holds: ({})         // key -> timestamp; keeps optimistic values
-    property bool refreshing: false
-
-    readonly property var shortcuts: parseList(cfg.shortcuts)
-    readonly property var customTiles: parseList(cfg.customTiles)
+    readonly property var shortcuts: U.parseList(cfg.shortcuts)
+    readonly property var customTiles: U.parseList(cfg.customTiles)
     readonly property var tileKeys: String(cfg.tileOrder).split(",")
         .map(s => s.trim()).filter(s => s.length > 0)
         .concat(customTiles.map((t, i) => "custom:" + i))
@@ -42,15 +37,33 @@ PlasmoidItem {
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a); }
 
     // --------------------------------------------------------------- backends
-    Loader { id: paLoader; source: "backends/AudioBackend.qml" }
-    Loader {
-        id: notifLoader
-        source: "backends/NotifBackend.qml"
-        onLoaded: item.qs = root
-    }
-    Binding { target: notifLoader.item; property: "hostPopups"; value: root.hostPopups; when: notifLoader.status === Loader.Ready }
-    readonly property var pa: paLoader.status === Loader.Ready && paLoader.item && paLoader.item.hasSink ? paLoader.item : null
-    readonly property var notif: notifLoader.status === Loader.Ready ? notifLoader.item : null
+    // Each one sits in a Loader: if its Plasma module is missing, only that
+    // feature drops back to the helper script (or hides), the rest keeps working.
+    Loader { id: netL; source: "backends/NetworkBackend.qml" }
+    Loader { id: btL; source: "backends/BluetoothBackend.qml" }
+    Loader { id: brightL; source: "backends/BrightnessBackend.qml" }
+    Loader { id: darkL; source: "backends/DarkModeBackend.qml" }
+    Loader { id: nightL; source: "backends/NightLightBackend.qml" }
+    Loader { id: powerL; source: "backends/PowerProfileBackend.qml" }
+    Loader { id: batL; source: "backends/BatteryBackend.qml" }
+    Loader { id: paL; source: "backends/AudioBackend.qml" }
+    Loader { id: mediaL; source: "backends/MediaBackend.qml"; active: root.cfg.showMedia }
+    Loader { id: notifL; source: "backends/NotifBackend.qml" }
+    // Notification server + popups + history (see NotifHost.qml).
+    Loader { id: notifHostL; source: "backends/NotifHost.qml"; onLoaded: item.qs = root }
+
+    function ready(l) { return l.status === Loader.Ready && l.item ? l.item : null; }
+    readonly property var nw: ready(netL)
+    readonly property var bt: ready(btL)
+    readonly property var bright: ready(brightL)
+    readonly property var darkB: { const d = ready(darkL); return d && d.supported ? d : null; }
+    readonly property var nightB: ready(nightL)
+    readonly property var power: ready(powerL)
+    readonly property var bat: ready(batL)
+    readonly property var pa: { const p = ready(paL); return p && p.hasSink ? p : null; }
+    readonly property var media: ready(mediaL)
+    readonly property var notif: ready(notifL)
+    readonly property var notifHost: ready(notifHostL)
 
     // Clipboard history; only while its tile is on, since loading it starts recording.
     Loader {
@@ -60,58 +73,33 @@ PlasmoidItem {
     }
     readonly property var clip: clipLoader.status === Loader.Ready ? clipLoader.item : null
 
-    // App tray icons (StatusNotifierItems), shown in the panel
-    TrayModel { id: trayModel; qs: root }
-    property alias tray: trayModel
-
-    // ---------------------------------------------------------- notifications
-    // Where the notification list lives: in the clock's popup or in this popup.
-    readonly property bool notifInClock: cfg.notifEnabled && cfg.clockEnabled && cfg.notifPlace !== 1
-    readonly property bool notifInQs: cfg.notifEnabled && !notifInClock
-    // Pop-ups: "Automatic" draws them only when Plasma's own Notifications widget
-    // isn't in any panel (or system tray), so you never get two of each.
-    property bool plasmaNotifWidget: true
-    readonly property bool hostPopups: cfg.notifPopups === 1 || (cfg.notifPopups === 0 && !plasmaNotifWidget)
-    property bool checkingNotif: false
-    function checkNotifWidget() {
-        if (checkingNotif) return;
-        checkingNotif = true;
-        poll("grep -qsx 'plugin=org.kde.plasma.notifications' \"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\" && echo 1 || echo 0",
-            out => { checkingNotif = false; const v = out.trim(); if (v === "0" || v === "1") plasmaNotifWidget = v === "1"; });
-    }
-    Timer { interval: 30000; repeat: true; running: root.cfg.notifPopups === 0; triggeredOnStart: true; onTriggered: root.checkNotifWidget() }
-
-    // Screen area the pop-ups may use, and where this widget sits on it.
-    property Item compactItem: null
-    readonly property rect screenRect: {
-        const c = Plasmoid.containment;
-        if (!c || !c.availableScreenRect || !c.screenGeometry) return Qt.rect(0, 0, 0, 0);
-        return Qt.rect(c.screenGeometry.x + c.availableScreenRect.x, c.screenGeometry.y + c.availableScreenRect.y,
-                       c.availableScreenRect.width, c.availableScreenRect.height);
-    }
-    // Which screen corner is nearest this widget: { top, left }.
-    function nearestCorner() {
-        const loc = Plasmoid.location;
-        const it = compactItem;
-        const win = it ? it.Window.window : null;
-        let fx = 1, fy = 1;
-        if (it && win && win.width > 0 && win.height > 0) {
-            const p = it.mapToItem(null, it.width / 2, it.height / 2);
-            fx = p.x / win.width;
-            fy = p.y / win.height;
-        }
-        if (loc === PlasmaCore.Types.LeftEdge) return { top: fy < 0.5, left: true };
-        if (loc === PlasmaCore.Types.RightEdge) return { top: fy < 0.5, left: false };
-        return { top: loc === PlasmaCore.Types.TopEdge, left: fx < 0.5 };
-    }
+    // Where the notification history lives: in the clock's popup, in the
+    // main popup, or on a page of its own behind the bell button.
+    readonly property bool notifShown: cfg.notifEnabled && notifHost !== null
+    readonly property bool notifInClock: notifShown && cfg.clockEnabled && cfg.notifPlace === 0
+    readonly property bool notifOnPage: notifShown && cfg.notifPlace === 2
+    readonly property bool notifInQs: notifShown && !notifInClock && !notifOnPage
+    readonly property int unread: notifShown ? notifHost.unread : 0
 
     // ------------------------------------------------------------------ clock
     property date now: new Date()
+    // Without seconds on show, once a minute is enough: right on the minute.
+    readonly property bool clockSeconds: cfg.clockTimeFormat === 3 ? /s/.test(cfg.clockCustomTime.replace(/'[^']*'/g, ""))
+                                                                  : cfg.clockShowSeconds
     Timer {
-        interval: 1000; repeat: true; triggeredOnStart: true
+        id: clockTimer
+        repeat: true
+        triggeredOnStart: true
         running: root.cfg.clockEnabled
-        onTriggered: root.now = new Date()
+        onTriggered: {
+            const d = new Date();
+            root.now = d;
+            const step = root.clockSeconds ? 1000 : 60000;
+            // At most 10 s ahead, so it is soon right again after sleep or a clock change.
+            interval = Math.min(10000, step - d.getTime() % step + 5);
+        }
     }
+    onClockSecondsChanged: if (clockTimer.running) clockTimer.restart()
     readonly property string clockTimeFormat: {
         const sec = cfg.clockShowSeconds;
         switch (cfg.clockTimeFormat) {
@@ -136,133 +124,406 @@ PlasmoidItem {
     readonly property string clockTime: Qt.locale().toString(now, clockTimeFormat)
     readonly property string clockDate: Qt.locale().toString(now, clockDateFormat)
 
-    // ------------------------------------------------------------------ audio
+    // App tray icons (StatusNotifierItems), shown in the panel
+    TrayModel { id: trayModel; qs: root }
+    property alias tray: trayModel
+
+    readonly property var updater: Updater
+    Binding { target: Updater; property: "autoCheck"; value: root.cfg.autoCheckUpdates }
+
+    // Once after an update: show what changed. The delay lets the panel settle.
+    property var whatsNew: null     // {version, notes}
+    Timer {
+        interval: 3000
+        running: true
+        onTriggered: root.run("sh " + U.q(updater.script) + " whatsnew", out => {
+            const m = /^version=(.*)\n([\s\S]*\S)/.exec(out);
+            if (m)
+                root.whatsNew = { version: m[1], notes: m[2] };
+        })
+    }
+    Loader {
+        active: root.whatsNew !== null
+        sourceComponent: Component {
+            WhatsNew {
+                version: root.whatsNew.version
+                accent: root.accent
+                notes: root.whatsNew.notes
+                screenRect: {
+                    const c = Plasmoid.containment;
+                    return Qt.rect(c.screenGeometry.x + c.availableScreenRect.x, c.screenGeometry.y + c.availableScreenRect.y,
+                                   c.availableScreenRect.width, c.availableScreenRect.height);
+                }
+                visible: true
+                onDismissed: root.whatsNew = null
+            }
+        }
+    }
+
+    Exec { id: exec }
+    function run(cmd, cb) { exec.run(cmd, cb); }
+    function sh(args, cb) { exec.run("sh " + U.q(scriptPath) + " " + args, cb); }
+    function q(s) { return U.q(s); }
+    // A custom tile's own command goes in the environment: as an argument it
+    // would be on a command line that its own "pgrep -f" / "pkill -f" matches.
+    function shUser(action, cmd, cb) {
+        exec.run("EQS_CMD=" + U.q(cmd) + " exec sh " + U.q(scriptPath) + " " + action, cb);
+    }
+
+    // ------------------------------------------------- fallback (script) state
+    // Only read for features whose Plasma module could not be loaded.
+    function failed(l) { return l.status === Loader.Error; }
+    readonly property string fallbackSections: [
+        failed(netL) ? "net" : "", failed(btL) ? "bt" : "", failed(brightL) ? "bright" : "",
+        (failed(darkL) || (darkL.item && !darkL.item.supported)) ? "dark" : "", failed(nightL) ? "night" : "", failed(powerL) ? "saver" : "",
+        failed(batL) ? "bat" : "", (failed(paL) || (audioSettled && paL.item && !paL.item.hasSink)) ? "audio" : ""
+    ].filter(s => s).join(" ")
+    // PipeWire needs a moment to report the default device after start-up.
+    property bool audioSettled: false
+    Timer { interval: 2000; running: true; onTriggered: root.audioSettled = true }
+    property var st: ({})
+    property bool stBusy: false
+    property bool stAgain: false     // asked again while one was running
+    function refreshFallback() {
+        if (fallbackSections === "")
+            return;
+        if (stBusy) {
+            stAgain = true;
+            return;
+        }
+        stBusy = true;
+        sh("state " + U.q(fallbackSections) + " " + U.q(cfg.darkScheme), out => {
+            stBusy = false;
+            // That answer may predate a change made meanwhile: read once more.
+            if (stAgain) {
+                stAgain = false;
+                refreshFallback();
+                return;
+            }
+            const n = U.parseKv(out);
+            if (JSON.stringify(n) !== JSON.stringify(st))
+                st = n;
+        });
+    }
+    Timer {
+        interval: root.expanded ? 3000 : 30000
+        repeat: true
+        running: root.fallbackSections !== ""
+        triggeredOnStart: true
+        onTriggered: root.refreshFallback()
+    }
+
+    // ------------------------------------------------- optimistic toggles
+    // After a click the tile flips at once; the real state takes over as soon
+    // as it agrees, or after a few seconds.
+    property var pending: ({})
+    function expect(k, v) {
+        const p = Object.assign({}, pending);
+        p[k] = { value: v, until: Date.now() + 5000 };
+        pending = p;
+        pendingTimer.start();
+    }
+    function shown(k, real) {
+        const p = pending[k];
+        return p ? p.value : real;
+    }
+    Timer {
+        id: pendingTimer
+        interval: 250
+        repeat: true
+        onTriggered: {
+            const now = Date.now();
+            const reals = { wifi: root.realWifi, bt: root.realBt, airplane: root.realAirplane,
+                            night: root.realNight, dark: root.realDark, saver: root.realSaver };
+            const p = {};
+            let changed = false;
+            for (const k in root.pending) {
+                const e = root.pending[k];
+                if (e.until > now && reals[k] !== e.value)
+                    p[k] = e;
+                else
+                    changed = true;
+            }
+            if (changed)
+                root.pending = p;
+            if (Object.keys(p).length === 0)
+                stop();
+        }
+    }
+
+    // ------------------------------------------------------------ state
+    readonly property bool netHw: nw ? nw.running : st.nethw === "1"
+    readonly property bool wifiHw: nw ? nw.wifiHw : st.wifihw === "1"
+    readonly property bool realWifi: nw ? nw.wifiOn : st.wifi === "1"
+    readonly property bool wifiOn: shown("wifi", realWifi)
+    readonly property bool realAirplane: nw ? nw.airplane : st.airplane === "1"
+    readonly property bool airplane: shown("airplane", realAirplane)
+    readonly property string netType: nw ? nw.netType : (() => {
+        const t = String(st.net || "").split(":")[0];
+        return t === "802-11-wireless" ? "wifi" : t === "802-3-ethernet" ? "ethernet" : t ? "other" : "";
+    })()
+    readonly property string netName: nw ? nw.netName : (() => {
+        const s = String(st.net || ""); const i = s.indexOf(":");
+        return i < 0 ? "" : s.slice(i + 1).replace(/\\:/g, ":");
+    })()
+    readonly property string vpnName: nw ? nw.vpnName : String(st.vpn || "").replace(/\\:/g, ":")
+    readonly property bool vpnOn: vpnName !== ""
+    // Appended to the network/Wi-Fi subtitle so an active VPN is always visible.
+    readonly property string vpnSuffix: vpnOn ? "  ·  " + i18n("VPN") : ""
+    readonly property string netIcon: airplane && netType !== "ethernet" ? "network-flightmode-on"
+        : netType === "wifi" ? "network-wireless"
+        : netType === "ethernet" ? "network-wired-activated"
+        : netType !== "" ? "network-connect" : "network-disconnect"
+
+    // With only Wi-Fi (or nothing) connected, the Network tile would just repeat
+    // the Wi-Fi tile: hide it and let the Wi-Fi tile take both columns.
+    // On ethernet/VPN both stay, side by side.
+    readonly property bool mergeNet: wifiHw && (netType === "wifi" || netType === "")
+        && tileKeys.indexOf("network") >= 0 && tileKeys.indexOf("wifi") >= 0
+
+    readonly property bool btHw: bt ? bt.hw : st.bthw === "1"
+    readonly property bool realBt: bt ? bt.on : st.bt === "1"
+    readonly property bool btOn: shown("bt", realBt)
+
+    readonly property bool nightHw: nightB ? nightB.available : st.night !== undefined
+    readonly property bool realNight: nightB ? nightB.on : st.night === "1"
+    readonly property bool nightOn: shown("night", realNight)
+
+    readonly property bool darkHw: darkB ? true : st.dark !== undefined
+    readonly property bool realDark: darkB ? darkB.dark : st.dark === "1"
+    readonly property bool darkOn: shown("dark", realDark)
+
+    readonly property bool saverHw: power ? power.available : st.saverhw === "1"
+    readonly property bool realSaver: power ? power.saver : st.saver === "1"
+    readonly property bool saverOn: shown("saver", realSaver)
+
+    // Power profile: "power-saver", "balanced", "performance" (or "" when unknown)
+    // After a click the chosen profile shows at once (no detour via an
+    // in-between value); the real one takes over when it agrees or after 4 s.
+    readonly property string realProfile: power ? power.active : (realSaver ? "power-saver" : saverHw ? "balanced" : "")
+    property string wantProfile: ""
+    onRealProfileChanged: if (realProfile === wantProfile) wantProfile = ""
+    Timer { id: profileHold; interval: 4000; onTriggered: root.wantProfile = "" }
+    readonly property string profile: wantProfile || realProfile
+    readonly property var profiles: power ? power.profiles : saverHw ? ["power-saver", "balanced"] : []
+    function profileName(p) {
+        return p === "power-saver" ? i18n("Power saver") : p === "performance" ? i18n("Performance")
+             : p === "balanced" ? i18n("Balanced") : p;
+    }
+    function profileIcon(p) {
+        return p === "power-saver" ? "battery-profile-powersave" : p === "performance" ? "battery-profile-performance"
+             : "battery-profile-balanced";
+    }
+    function setProfile(p) {
+        if (p === realProfile) { wantProfile = ""; return; }
+        // The switch animates right away from wantProfile; the real change is
+        // sent a moment later so it never competes with the first frames.
+        // If the system refuses, the switch snaps back at once.
+        wantProfile = p;
+        profileHold.restart();
+        Qt.callLater(() => {
+            if (wantProfile !== p)
+                return;
+            if (power) power.setProfile(p, err => { if (err && wantProfile === p) wantProfile = ""; });
+            else sh("saver " + (p === "power-saver" ? "on" : "off"), () => refreshFallback());
+        });
+    }
+
+    // Automatic power mode (cfg.autoProfileMode): 0 off, 1 auto, 2 AI.
+    // Auto: one profile on the charger, another on battery (optionally only
+    // below a battery level). AI adds: performance while a game runs or the
+    // CPU is busy on the charger, power saver when the battery runs low.
+    // It only acts when the target changes, so a mode picked by hand stays
+    // until the next change (unplugging, a game starting, ...).
+    readonly property int autoMode: cfg.autoProfileMode
+    readonly property bool pluggedIn: !hasBattery || (bat ? bat.pluggedIn : (st.ac === "1" || charging))
+    readonly property bool autoOnBattery: !pluggedIn && (cfg.autoProfileBelow >= 100 || batteryPercent < cfg.autoProfileBelow)
+    property bool gameRunning: false
+    property bool heavyLoad: false
+    readonly property string autoTarget: {
+        if (profiles.length < 2 || autoMode === 0 || (autoMode === 1 && !hasBattery))
+            return "";
+        let p = autoOnBattery ? cfg.autoProfileBattery : cfg.autoProfileAc;
+        if (autoMode === 2) {
+            const low = !pluggedIn && cfg.smartLowBattery > 0 && batteryPercent <= cfg.smartLowBattery;
+            if (low)
+                p = "power-saver";
+            else if (cfg.smartGames && gameRunning)
+                p = pluggedIn || cfg.smartGamesOnBattery ? "performance" : cfg.autoProfileAc;
+            else if (cfg.smartLoad && pluggedIn && heavyLoad)
+                p = "performance";
+        }
+        return profiles.indexOf(p) >= 0 ? p : "balanced";
+    }
+    // Short delay: rides out the backends settling at login and a flaky plug contact.
+    onAutoTargetChanged: autoApply.restart()
+    Timer {
+        id: autoApply
+        interval: 2500
+        onTriggered: if (root.autoTarget && root.autoTarget !== root.realProfile) root.setProfile(root.autoTarget)
+    }
+    function setAutoMode(m) {
+        cfg.autoProfileMode = m;
+        if (m !== 2) { gameRunning = false; heavyLoad = false; }
+        if (m !== 0) autoApply.restart();
+    }
+    // AI: look for games and CPU load every few seconds.
+    // Extra game names from the settings become a case-insensitive regex.
+    readonly property string gamePattern: String(cfg.smartGameNames).split(",")
+        .map(s => s.trim()).filter(s => s)
+        .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")
+    Timer {
+        interval: 8000
+        repeat: true
+        triggeredOnStart: true
+        running: root.autoMode === 2 && root.profiles.length > 1 && (root.cfg.smartGames || root.cfg.smartLoad)
+        onTriggered: root.sh("activity " + U.q(root.gamePattern) + (root.cfg.smartGames ? " 1" : " 0"), out => {
+            const kv = U.parseKv(out);
+            root.gameRunning = kv.game === "1";
+            const load = Number(kv.load) || 0;
+            // Hysteresis, so a build hovering around the limit doesn't flip-flop.
+            root.heavyLoad = root.heavyLoad ? load > 0.45 : load > 0.75;
+        })
+    }
+
+    readonly property bool brightHw: bright ? bright.available : st.brighthw === "1"
+    property real pendingBright: -1
+    readonly property real brightness: pendingBright >= 0 ? pendingBright
+        : bright ? bright.value : Number(st.bright || 0) / 100
+
+    // Power draw in watts (0 = unknown), refreshed every few seconds while the popup is open.
+    readonly property real batteryWatts: bat && bat.hasBattery ? bat.watts : 0
+    readonly property string wattsText: batteryWatts >= 0.1 ? i18n("%1 W", batteryWatts.toFixed(1)) : ""
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: root.expanded && root.bat !== null && root.bat.hasBattery
+        onTriggered: root.bat.refreshRate()
+    }
+
+    readonly property bool hasBattery: bat ? bat.hasBattery : (st.bat !== undefined && st.bat !== "")
+    readonly property int batteryPercent: bat ? bat.percent : Number(st.bat || 0)
+    readonly property bool charging: bat ? bat.charging : st.charging === "1"
+    readonly property string batteryIcon: hasBattery
+        ? "battery-" + ("00" + Math.round(batteryPercent / 10) * 10).slice(-3) + ((charging || (bat && bat.full && bat.pluggedIn)) ? "-charging" : "")
+        : "battery-missing"
+
+    property real pendingVol: -1
     readonly property bool hasVolume: pa !== null || st.vol !== undefined
-    readonly property real volume: pa ? pa.volume : Number(st.vol || 0)
+    readonly property real volume: pa ? pa.volume : pendingVol >= 0 ? pendingVol : Number(st.vol || 0)
+    readonly property real maxVolume: pa ? pa.maxVolume : 1
     readonly property bool muted: pa ? pa.muted : st.mute === "1"
     readonly property bool hasMic: pa ? pa.hasSource : st.micmute !== undefined
     readonly property bool micMuted: pa ? pa.micMuted : st.micmute === "1"
     readonly property string volumeIcon: (muted || volume <= 0) ? "audio-volume-muted"
         : volume < 0.34 ? "audio-volume-low" : volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
 
-    // ------------------------------------------------------- network / battery
-    readonly property string netType: { const s = st.net || ""; const i = s.indexOf(":"); return i < 0 ? "" : s.slice(0, i); }
-    readonly property string netName: { const s = st.net || ""; const i = s.indexOf(":"); return i < 0 ? "" : s.slice(i + 1).replace(/\\:/g, ":"); }
-    readonly property string netIcon: st.airplane === "1" ? "network-flightmode-on"
-        : netType === "802-11-wireless" ? "network-wireless"
-        : netType === "802-3-ethernet" ? "network-wired-activated"
-        : netType !== "" ? "network-connect" : "network-disconnect"
-    readonly property bool hasBattery: st.bat !== undefined && st.bat !== ""
-    readonly property string batteryIcon: hasBattery
-        ? "battery-" + ("00" + Math.round(Number(st.bat) / 10) * 10).slice(-3) + (st.charging === "1" ? "-charging" : "")
-        : "battery-missing"
-
-    // ------------------------------------------------------------------- exec
-    // Command names must repeat. DataSource adds a property for every source name
-    // it has ever seen, never drops one, and rebuilds the whole set for each new
-    // name, on Plasma's main thread. A counter in the name made the panel slower
-    // with every command, for each copy of the widget.
-    P5Support.DataSource {
-        id: exec
-        engine: "executable"
-        connectedSources: []
-        property var cbs: ({})
-        property var used: ({})      // names the engine still holds
-        onNewData: (sourceName, data) => {
-            // Joining a command that is still running first reports no data.
-            if (data["exit code"] === undefined) return;
-            const cb = cbs[sourceName];
-            delete cbs[sourceName];
-            disconnectSource(sourceName);
-            if (cb) cb(data["stdout"] || "", data["exit code"]);
-        }
-        onSourceRemoved: sourceName => { delete used[sourceName]; }
-
-        // Always runs the command, even if the same one is still running.
-        function run(cmd, cb) {
-            let slot = 0, src;
-            do { src = cmd + " #eqs" + Plasmoid.id + "." + slot++; } while (used[src]);
-            used[src] = true;
-            if (cb) cbs[src] = cb;
-            connectSource(src);
-        }
-        // For repeated reads: copies of the widget on other panels share one run.
-        // The caller must wait for the answer before asking again.
-        function poll(cmd, cb) {
-            const src = cmd + " #eqs";
-            cbs[src] = cb;
-            connectSource(src);
-        }
-    }
-
-    function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
-    function run(cmd, cb) { exec.run(cmd, cb); }
-    function poll(cmd, cb) { exec.poll(cmd, cb); }
-    function sh(args, cb) { exec.run("sh " + q(scriptPath) + " " + args, cb); }
-    function parseList(s) {
-        try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
-    }
-    function patch(k, v) { const o = Object.assign({}, st); o[k] = v; st = o; }
-    function hold(k) { holds[k] = Date.now() + 4000; }
-    function release(k) { delete holds[k]; }
-
-    // `shared`: a timed read, which may be answered by another copy's run. After an
-    // action, leave it out so the answer can't predate the action.
-    function refresh(shared) {
-        if (refreshing) return;
-        refreshing = true;
-        const cmd = "sh " + q(scriptPath) + " state " + q(cfg.darkScheme);
-        (shared ? poll : run)(cmd, out => {
-            refreshing = false;
-            const o = {};
-            out.split("\n").forEach(l => {
-                const i = l.indexOf("=");
-                if (i > 0) o[l.slice(0, i)] = l.slice(i + 1).trim();
-            });
-            const now = Date.now();
-            for (const k in holds) {
-                if (holds[k] > now && st[k] !== undefined) o[k] = st[k];
-            }
-            // A new object re-evaluates every tile, so only swap it on a change.
-            if (JSON.stringify(o) !== JSON.stringify(st)) st = o;
+    // ------------------------------------------------------- USB drives
+    // Checked every few seconds while the popup's main page is showing (lsblk is
+    // cheap); nothing runs otherwise. The eject button only shows with a drive in.
+    readonly property bool onMainPage: expanded && page === ""
+    property var usbDrives: []
+    property bool usbBusy: false
+    property string usbMsg: ""
+    property bool usbMsgBad: false
+    property bool usbPolling: false
+    function refreshUsb() {
+        if (usbPolling)
+            return;
+        usbPolling = true;
+        sh("usb", out => {
+            usbPolling = false;
+            const a = String(out || "").split("\n").filter(l => l.startsWith("drive=")).map(l => l.slice(6).trim());
+            if (JSON.stringify(a) !== JSON.stringify(usbDrives))
+                usbDrives = a;
         });
-        if (expanded) refreshCustom();
+    }
+    function ejectUsb() {
+        if (usbBusy || usbDrives.length === 0)
+            return;
+        usbBusy = true;
+        usbMsg = "";
+        sh("usb-eject", out => {
+            usbBusy = false;
+            const lines = String(out || "").split("\n");
+            const fails = lines.filter(l => l.startsWith("fail=")).map(l => l.slice(5).trim() || i18n("a drive"));
+            const ok = parseInt((lines.find(l => l.startsWith("ok=")) || "ok=0").slice(3)) || 0;
+            usbMsgBad = fails.length > 0;
+            usbMsg = fails.length > 0
+                ? i18n("Could not eject %1. Is a file still open?", fails.join(", "))
+                : i18np("USB drive can be removed", "%1 USB drives can be removed", ok);
+            usbMsgTimer.restart();
+            refreshUsb();
+        });
+    }
+    Timer { id: usbMsgTimer; interval: 5000; onTriggered: root.usbMsg = "" }
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: root.onMainPage
+        onTriggered: if (!root.usbBusy) root.refreshUsb()
     }
 
+    // --------------------------------------------------- custom tile state
+    property var customState: ({})   // index -> bool
+    property var customBusy: ({})    // index -> true while its check runs
+    property var customHold: ({})    // index -> time until a click's value stays
+    onCustomTilesChanged: { customState = ({}); customHold = ({}); }
     function refreshCustom() {
         customTiles.forEach((t, i) => {
-            if (t.stateCmd) sh("check " + q(t.stateCmd), out => {
+            if (!t.stateCmd || customBusy[i])
+                return;
+            customBusy[i] = true;
+            const cmd = t.stateCmd;
+            shUser("check", cmd, out => {
+                customBusy[i] = false;
+                // Tile list edited meanwhile, or just clicked: ignore this result.
+                const now = customTiles[i];
+                if (!now || now.stateCmd !== cmd || (customHold[i] || 0) > Date.now())
+                    return;
+                const v = out.trim() === "1";
+                if (customState[i] === v)
+                    return;
                 const o = Object.assign({}, customState);
-                o[i] = out.trim() === "1";
+                o[i] = v;
                 customState = o;
             });
         });
     }
-
-    Timer { interval: 2500; repeat: true; running: root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
-    Timer { interval: 20000; repeat: true; running: !root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
-
-    // ------------------------------------------------- popup sub-pages (wifi, bt, clipboard)
-    property string page: ""
-    property var wifiCache: []
-    onExpandedChanged: {
-        if (expanded) return;
-        page = "";
-        if (notifInQs && notif) notif.markAllRead();
+    readonly property bool hasStateChecks: customTiles.some(t => !!t.stateCmd)
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.onMainPage && root.hasStateChecks
+        triggeredOnStart: true
+        onTriggered: root.refreshCustom()
     }
-    readonly property string netHelper: decodeURIComponent(
-        Qt.resolvedUrl("../code/net.py").toString().replace(/^file:\/\//, ""))
-    function net(args, cb) { run("python3 " + q(netHelper) + " " + args, cb); }
+
+    // ------------------------------------------------- popup sub-pages
+    property string page: ""
+    onExpandedChanged: {
+        if (!root.expanded) {
+            root.page = "";
+            if (notifInQs) notifHost.markAllRead();
+        } else
+            refreshFallback();    // don't show state from up to 30 s ago
+    }
     function openMore(info) {
-        if (info.page) page = info.page;
-        else if (info.settings) openSettings(info.settings);
+        if (info.page)
+            page = info.page;
+        else if (info.settings)
+            openSettings(info.settings);
     }
 
     // ---------------------------------------------------------------- actions
     function launch(cmd) {
-        if (!cmd) return;
-        sh("launch " + q(cmd));
-        if (cfg.closeOnLaunch) expanded = false;
+        if (!cmd)
+            return;
+        sh("launch " + U.q(cmd));
+        if (cfg.closeOnLaunch)
+            expanded = false;
     }
     function openTileSettings(key, info) {
         if (key === "clipboard") { expanded = false; if (clip) clip.configure(); }
@@ -275,59 +536,105 @@ PlasmoidItem {
     }
     function powerMenu() { expanded = false; sh("logout"); }
 
-    // Toggle something handled by the script with optimistic UI.
-    function flip(k, cmd) {
-        const on = st[k] === "1";
-        hold(k);
-        patch(k, on ? "0" : "1");
-        sh(cmd + (on ? " off" : " on"), () => { release(k); refresh(); });
+    function setWifi(on) {
+        expect("wifi", on);
+        if (nw) nw.setWifi(on); else sh("wifi " + (on ? "on" : "off"), () => refreshFallback());
+    }
+    function setBluetooth(on) {
+        expect("bt", on);
+        if (bt) bt.setOn(on); else sh("bt " + (on ? "on" : "off"), () => refreshFallback());
+    }
+    function setAirplane(on) {
+        expect("airplane", on);
+        if (nw) {
+            nw.setAirplane(on);
+            if (on && bt) { expect("bt", false); bt.setOn(false); }
+        } else {
+            sh("airplane " + (on ? "on" : "off"), () => refreshFallback());
+        }
+    }
+    function setNight(on) {
+        expect("night", on);
+        sh("night " + (on ? "on" : "off"), () => { if (nightB) nightB.refresh(); else refreshFallback(); });
+    }
+    function setDark(on) {
+        expect("dark", on);
+        sh("scheme " + U.q(on ? cfg.darkScheme : cfg.lightScheme), () => { if (!darkB) refreshFallback(); });
+    }
+    function setSaver(on) {
+        expect("saver", on);
+        if (power) power.setProfile(on ? "power-saver" : "balanced");
+        else sh("saver " + (on ? "on" : "off"), () => refreshFallback());
     }
 
     function toggleMute() {
         if (pa) { pa.toggleMute(); return; }
-        hold("mute"); patch("mute", muted ? "0" : "1");
-        sh("mute", () => { release("mute"); refresh(); });
+        st = Object.assign({}, st, { mute: muted ? "0" : "1" });
+        sh("mute", () => refreshFallback());
     }
+    function setMicMuted(m) { if (pa) pa.setMicMuted(m); }    // mic page, module only
     function toggleMic() {
         if (pa) { pa.toggleMic(); return; }
-        hold("micmute"); patch("micmute", micMuted ? "0" : "1");
-        sh("micmute", () => { release("micmute"); refresh(); });
+        st = Object.assign({}, st, { micmute: micMuted ? "0" : "1" });
+        sh("micmute", () => refreshFallback());
     }
 
-    property real pendingVol: 0
-    property real pendingBright: 0
-    Timer { id: volTimer; interval: 70; onTriggered: root.sh("vol " + Math.round(root.pendingVol * 100)) }
-    Timer { id: brightTimer; interval: 70; onTriggered: root.sendBrightness() }
+    // Slider moves are coalesced so dragging never floods the system.
+    Timer {
+        id: volTimer
+        interval: 60
+        onTriggered: {
+            const f = root.pendingVol;
+            if (f < 0)
+                return;
+            // Only let go of the value if no newer one was set meanwhile.
+            root.sh("vol " + Math.round(f * 100), () => {
+                if (root.pendingVol === f) root.pendingVol = -1;
+                root.refreshFallback();
+            });
+        }
+    }
+    Timer {
+        id: brightTimer
+        interval: 40
+        onTriggered: {
+            const f = root.pendingBright;
+            if (root.bright) root.bright.set(f);
+            else root.sh("brightness " + Math.round(f * 100), () => root.refreshFallback());
+            brightRelease.restart();
+        }
+    }
+    // Keep showing the value we set until the system has caught up.
+    Timer { id: brightRelease; interval: 600; onTriggered: root.pendingBright = -1 }
+
+    // Play KDE's volume click while the user drags, at most once per interval.
+    Timer {
+        id: volFeedbackTimer
+        interval: 120
+        onTriggered: {
+            if (root.pa) root.pa.playFeedback();
+            else if (!root.muted && root.volume > 0) root.sh("volfeedback");
+        }
+    }
 
     function setVolume(f) {
-        f = Math.max(0, Math.min(1, f));
+        f = Math.max(0, Math.min(Math.max(maxVolume, volume), f));
+        if (!volFeedbackTimer.running) volFeedbackTimer.start();
         if (pa) { pa.setVolume(f); return; }
-        hold("vol"); patch("vol", String(f));
         pendingVol = f;
         if (!volTimer.running) volTimer.start();
     }
-    // One at a time: each run talks to every screen, so runs piled up on a drag.
-    property bool brightBusy: false
-    property bool brightAgain: false
-    function sendBrightness() {
-        if (brightBusy) { brightAgain = true; return; }
-        brightBusy = true;
-        brightAgain = false;
-        sh("brightness " + Math.round(pendingBright * 100), () => {
-            brightBusy = false;
-            if (brightAgain) sendBrightness();
-        });
-    }
     function setBrightness(f) {
         f = Math.max(0.01, Math.min(1, f));
-        hold("bright"); patch("bright", String(Math.round(f * 100)));
         pendingBright = f;
+        brightRelease.stop();
         if (!brightTimer.running) brightTimer.start();
     }
 
     function toggleCustom(i) {
         const t = customTiles[i];
-        if (!t) return;
+        if (!t)
+            return;
         const isToggle = !!(t.offCmd || t.stateCmd);
         if (!isToggle) { launch(t.onCmd || ""); return; }
         const on = !!customState[i];
@@ -335,30 +642,26 @@ PlasmoidItem {
         const o = Object.assign({}, customState);
         o[i] = !on;
         customState = o;
-        if (c) sh("run " + q(c), () => { if (t.stateCmd) refreshCustom(); });
+        customHold[i] = Date.now() + 5000;
+        if (c) shUser("run", c, () => { customHold[i] = 0; if (t.stateCmd) refreshCustom(); });
     }
 
     function toggleTile(key) {
         if (key.startsWith("custom:")) { toggleCustom(parseInt(key.slice(7))); return; }
         switch (key) {
         case "network": openSettings("kcm_networkmanagement"); break;
-        case "wifi": flip("wifi", "wifi"); break;
-        case "bluetooth": flip("bt", "bt"); break;
-        case "airplane": flip("airplane", "airplane"); break;
-        case "nightlight": flip("night", "night"); break;
-        case "saver": flip("saver", "saver"); break;
-        case "darkmode": {
-            const on = st.dark === "1";
-            hold("dark"); patch("dark", on ? "0" : "1");
-            sh("scheme " + q(on ? cfg.lightScheme : cfg.darkScheme), () => { release("dark"); refresh(); });
-            break;
-        }
+        case "wifi": setWifi(!wifiOn); break;
+        case "bluetooth": setBluetooth(!btOn); break;
+        case "airplane": setAirplane(!airplane); break;
+        case "nightlight": setNight(!nightOn); break;
+        case "saver": setSaver(!saverOn); break;
+        case "darkmode": setDark(!darkOn); break;
         case "dnd": if (notif) notif.toggle(); break;
         case "clipboard": page = "clipboard"; break;
         case "mic": toggleMic(); break;
-        case "screenshot": expanded = false; sh("launch " + q("sleep 0.4; spectacle -r")); break;
+        case "screenshot": expanded = false; sh("launch " + U.q("sleep 0.4; spectacle -r")); break;
         case "settings": launch("systemsettings"); break;
-        case "lock": expanded = false; sh("launch " + q("loginctl lock-session")); break;
+        case "lock": expanded = false; sh("launch " + U.q("loginctl lock-session")); break;
         }
     }
 
@@ -366,7 +669,6 @@ PlasmoidItem {
     function onOff(b) { return b ? i18n("On") : i18n("Off"); }
 
     function tileInfo(key) {
-        const s = st;
         if (key.startsWith("custom:")) {
             const i = parseInt(key.slice(7));
             const t = customTiles[i] || {};
@@ -377,36 +679,54 @@ PlasmoidItem {
         switch (key) {
         case "network": {
             const c = netType !== "";
-            const kind = netType === "802-11-wireless" ? i18n("Wi-Fi") : netType === "802-3-ethernet" ? i18n("Ethernet") : i18n("Connected");
-            return { label: c ? netName : i18n("Network"), sub: c ? kind : i18n("Not connected"), icon: netIcon,
-                     active: c, available: s.nethw === "1", settings: "kcm_networkmanagement",
-                     page: s.wifihw === "1" ? "wifi" : "" };
+            const kind = netType === "wifi" ? i18n("Wi-Fi") : netType === "ethernet" ? i18n("Ethernet") : i18n("Connected");
+            return { label: c ? netName : i18n("Network"), sub: (c ? kind : i18n("Not connected")) + vpnSuffix, icon: netIcon,
+                     active: c, available: netHw, settings: "kcm_networkmanagement",
+                     page: nw ? "wifi" : "", hidden: mergeNet };
         }
-        case "wifi": {
-            const on = s.wifi === "1";
-            return { label: i18n("Wi-Fi"), sub: on && netType === "802-11-wireless" ? netName : onOff(on),
-                     icon: on ? "network-wireless" : "network-wireless-disconnected",
-                     active: on, available: s.wifihw === "1", settings: "kcm_networkmanagement", page: "wifi" };
-        }
+        case "wifi":
+            return { label: i18n("Wi-Fi"), sub: (nw && nw.wifiBlocked ? i18n("Blocked by hardware switch")
+                                                 : wifiOn && netType === "wifi" ? netName : onOff(wifiOn)) + (mergeNet ? vpnSuffix : ""),
+                     icon: wifiOn ? "network-wireless" : "network-wireless-disconnected",
+                     active: wifiOn, available: wifiHw, settings: "kcm_networkmanagement", page: nw ? "wifi" : "",
+                     span: mergeNet ? 2 : 1 };
         case "bluetooth":
-            return { label: i18n("Bluetooth"), sub: onOff(s.bt === "1"), icon: "network-bluetooth",
-                     active: s.bt === "1", available: s.bthw === "1", settings: "kcm_bluetooth", page: "bluetooth" };
+            return { label: i18n("Bluetooth"), sub: onOff(btOn), icon: "network-bluetooth",
+                     active: btOn, available: btHw, settings: "kcm_bluetooth", page: bt ? "bluetooth" : "" };
         case "airplane":
-            return { label: i18n("Airplane mode"), sub: onOff(s.airplane === "1"), icon: "network-flightmode-on",
-                     active: s.airplane === "1", available: s.airplanehw === "1", settings: "" };
-        case "saver":
-            return { label: i18n("Power saver"), sub: onOff(s.saver === "1"), icon: "battery-profile-powersave",
-                     active: s.saver === "1", available: s.saverhw === "1", settings: "kcm_powerdevilprofilesconfig" };
+            return { label: i18n("Airplane mode"), sub: onOff(airplane), icon: "network-flightmode-on",
+                     active: airplane, available: netHw && (!nw || wifiHw || btHw || nw.modemHw), settings: "" };
+        case "saver": {
+            // "Power & battery": battery level and power profile, opens its own page.
+            // Lit up (accent) whenever the profile is not the normal "balanced" one.
+            const special = profile !== "" && profile !== "balanced";
+            const suffix = profile === "power-saver" ? "-profile-powersave"
+                         : profile === "performance" ? "-profile-performance" : "";
+            const sub = special ? profileName(profile)
+                      : !hasBattery ? profileName(profile)
+                      : (bat && bat.full) ? i18n("Fully charged")
+                      : charging ? i18n("Charging")
+                      : (bat && bat.pluggedIn) ? i18n("Plugged in") : i18n("On battery");
+            return { label: hasBattery ? i18n("%1%", batteryPercent) : i18n("Power"), sub: sub,
+                     icon: hasBattery ? batteryIcon + suffix : profileIcon(profile),
+                     fallback: hasBattery ? batteryIcon : "battery-profile-balanced",
+                     active: special, available: saverHw || hasBattery,
+                     settings: "kcm_powerdevilprofilesconfig", page: "power" };
+        }
         case "nightlight":
-            return { label: i18n("Night light"), sub: onOff(s.night === "1"), icon: "redshift-status-on",
-                     active: s.night === "1", available: s.night !== undefined, settings: "kcm_nightlight" };
+            return { label: i18n("Night light"), sub: onOff(nightOn), icon: "redshift-status-on",
+                     active: nightOn, available: nightHw, settings: "kcm_nightlight" };
         case "darkmode":
-            return { label: i18n("Dark mode"), sub: s.dark === "1" ? i18n("Dark") : i18n("Light"), icon: "weather-clear-night",
-                     active: s.dark === "1", available: s.dark !== undefined, settings: "kcm_colors" };
+            return { label: i18n("Dark mode"), sub: darkOn ? i18n("Dark") : i18n("Light"), icon: "weather-clear-night",
+                     active: darkOn, available: darkHw, settings: "kcm_colors" };
         case "dnd": {
             const on = notif ? notif.active : false;
-            return { label: i18n("Do not disturb"), sub: onOff(on), icon: on ? "notifications-disabled" : "notifications",
-                     active: on, available: notif !== null, settings: "kcm_notifications" };
+            const unread = root.unread;
+            return { label: i18n("Do not disturb"),
+                     sub: !on && unread > 0 ? i18np("1 new notification", "%1 new notifications", unread) : onOff(on),
+                     icon: on ? "notifications-disabled" : "notifications",
+                     active: on, available: notif !== null, settings: "kcm_notifications",
+                     page: notifOnPage ? "notifications" : "" };
         }
         case "clipboard":
             return { label: i18n("Clipboard"), sub: clip && clip.count > 0 ? i18np("%1 item", "%1 items", clip.count) : i18n("Empty"),
@@ -414,7 +734,7 @@ PlasmoidItem {
         case "mic":
             return { label: i18n("Microphone"), sub: micMuted ? i18n("Muted") : i18n("On"),
                      icon: micMuted ? "microphone-sensitivity-muted" : "audio-input-microphone",
-                     active: !micMuted, available: hasMic, settings: "kcm_pulseaudio" };
+                     active: !micMuted, available: hasMic, settings: "kcm_pulseaudio", page: pa ? "mic" : "" };
         case "screenshot":
             return { label: i18n("Screenshot"), sub: i18n("Select region"), icon: "spectacle",
                      active: false, available: true, settings: "" };
@@ -426,52 +746,6 @@ PlasmoidItem {
         return { label: key, sub: "", icon: "unknown", active: false, available: false, settings: "" };
     }
 
-    // ---------------------------------------------------------------- updates
-    readonly property string updScript: decodeURIComponent(
-        Qt.resolvedUrl("../code/update.sh").toString().replace(/^file:\/\//, ""))
-    property string updCurrent: ""
-    property string updLatest: ""
-    property string updPage: ""
-    property string updState: ""     // "", checking, installing, installed, error
-    property string updError: ""
-    readonly property bool updateAvailable: updLatest !== "" && updCurrent !== "" && versionGreater(updLatest, updCurrent)
-
-    function versionGreater(a, b) {
-        const x = String(a).split(".").map(n => parseInt(n) || 0);
-        const y = String(b).split(".").map(n => parseInt(n) || 0);
-        for (let i = 0; i < Math.max(x.length, y.length); i++) {
-            if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-        }
-        return false;
-    }
-    function checkUpdates() {
-        if (updState === "installing" || updState === "installed") return;
-        updState = "checking";
-        run("sh " + q(updScript) + " check", out => {
-            const o = {};
-            out.split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1).trim(); });
-            updCurrent = o.current || updCurrent;
-            updLatest = o.latest || "";
-            updPage = o.page || "";
-            updError = o.error || "";
-            updState = o.error ? "error" : "";
-        });
-    }
-    function installUpdate() {
-        updState = "installing";
-        // Run a copy so the script isn't replaced while it is running.
-        run("t=$(mktemp) && cp " + q(updScript) + " \"$t\" && sh \"$t\" install; rm -f \"$t\"", out => {
-            const last = out.trim().split("\n").pop() || "";
-            if (last === "ok") { updState = "installed"; }
-            else { updState = "error"; updError = last.replace(/^error=/, "") || i18n("Update failed"); }
-        });
-    }
-    function restartPlasma() {
-        run("setsid -f sh -c 'sleep 1; systemctl --user restart plasma-plasmashell' >/dev/null 2>&1 </dev/null");
-    }
-    Timer { interval: 90 * 1000; running: root.cfg.autoCheckUpdates; onTriggered: root.checkUpdates() }
-    Timer { interval: 6 * 3600 * 1000; repeat: true; running: root.cfg.autoCheckUpdates; onTriggered: root.checkUpdates() }
-
     // -------------------------------------------------------- representations
     Plasmoid.icon: cfg.compactIcon || "preferences-system"
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
@@ -480,11 +754,13 @@ PlasmoidItem {
     fullRepresentation: FullRep { qs: root }
 
     toolTipMainText: i18n("Quick Settings")
+    toolTipTextFormat: Text.PlainText     // it can hold a network name
     toolTipSubText: {
         const parts = [];
         if (netName) parts.push(netName);
+        if (vpnOn) parts.push(i18n("VPN: %1", vpnName));
         if (hasVolume) parts.push(i18n("Volume %1%", Math.round(volume * 100)) + (muted ? " (" + i18n("muted") + ")" : ""));
-        if (hasBattery) parts.push(i18n("Battery %1%", st.bat));
+        if (hasBattery) parts.push(i18n("Battery %1%", batteryPercent));
         return parts.join("  ·  ");
     }
 }

@@ -8,7 +8,16 @@ Item {
     property string iconName
     property string tip
     property int size: 32
+    property int iconSize: Kirigami.Units.iconSizes.small
     signal clicked()
+
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: tip
+    Accessible.onPressAction: clicked()
+    Keys.onReturnPressed: clicked()
+    Keys.onEnterPressed: clicked()
+    Keys.onSpacePressed: clicked()
 
     implicitWidth: size
     implicitHeight: size
@@ -21,9 +30,19 @@ Item {
         Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
     }
 
+    // Keyboard focus
+    Rectangle {
+        anchors.fill: parent
+        radius: height / 2
+        visible: btn.activeFocus
+        color: "transparent"
+        border.width: 2
+        border.color: Kirigami.Theme.focusColor
+    }
+
     Kirigami.Icon {
         anchors.centerIn: parent
-        width: Kirigami.Units.iconSizes.small
+        width: btn.iconSize
         height: width
         source: btn.iconName
         color: Kirigami.Theme.textColor

@@ -9,19 +9,30 @@ Item {
     property string source
     property int iconSize: Kirigami.Units.iconSizes.smallMedium
     property bool inPopup: false
-    property bool showPin: false
 
     signal used()        // left/middle click: lets the overflow box close
-    signal pinClicked()
-    signal dragEnded()
 
     readonly property var d: tray.dataOf(source)
-    readonly property bool attention: d.status === "NeedsAttention"
-    readonly property string normalIcon: d.icon || "application-x-executable"
-    readonly property string attentionIcon: d.attention || normalIcon
+    readonly property bool attention: !!d && d.status === "NeedsAttention"
+    readonly property string normalIcon: (d && d.icon) || "application-x-executable"
+    readonly property string attentionIcon: (d && d.attention) || normalIcon
 
-    implicitWidth: iconSize + Kirigami.Units.smallSpacing * (inPopup ? 3 : 2)
+    implicitWidth: iconSize + Kirigami.Units.smallSpacing * 3
     implicitHeight: implicitWidth
+
+    // Drag the icon between the panel and the arrow box to pin or unpin it.
+    // A real (system) drag, so it can cross from the popup window to the panel.
+    Drag.dragType: Drag.Automatic
+    Drag.active: ma.drag.active
+    Drag.supportedActions: Qt.MoveAction
+    Drag.keys: [tray.dragMime]
+    Drag.mimeData: ({ [tray.dragMime]: ti.source })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: height / 2
+    Drag.onDragStarted: tray.dragging = ti.source
+    Drag.onDragFinished: tray.dragging = ""
+    Item { id: dragProxy }
+    opacity: tray.dragging === source ? 0.4 : 1
 
     Rectangle {
         anchors.fill: parent
@@ -42,7 +53,9 @@ Item {
 
         SequentialAnimation on opacity {
             running: ti.attention
-            loops: Animation.Infinite
+            // A few pulses: pulsing for as long as the state lasts keeps the
+            // whole panel repainting.
+            loops: 6
             onRunningChanged: if (!running) icon.opacity = 1
             NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
             NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
@@ -51,9 +64,9 @@ Item {
 
     PlasmaCore.ToolTipArea {
         anchors.fill: parent
-        mainText: ti.d.tip || ti.d.title || ""
-        subText: ti.d.sub || ""
-        textFormat: Text.AutoText
+        mainText: ti.d ? (ti.d.tip || ti.d.title || "") : ""
+        subText: ti.d ? ti.d.sub : ""
+        textFormat: Text.PlainText
 
         MouseArea {
             id: ma
@@ -61,14 +74,15 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             drag.target: dragProxy
-            drag.threshold: Kirigami.Units.gridUnit / 2
             onPressed: mouse => {
                 if (mouse.button === Qt.LeftButton)
-                    icon.grabToImage(r => dragProxy.Drag.imageSource = r.url);
+                    icon.grabToImage(r => ti.Drag.imageSource = r.url);
             }
+            onReleased: { dragProxy.x = 0; dragProxy.y = 0; }
+            onContainsMouseChanged: if (containsMouse && ti.d) ti.d.loadTip()
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) {
-                    ti.tray.contextMenu(ti.source, ti);
+                    ti.tray.contextMenu(ti.source, ti, true);
                 } else if (mouse.button === Qt.MiddleButton) {
                     ti.tray.secondaryActivate(ti.source, ti);
                     ti.used();
@@ -81,41 +95,6 @@ Item {
                 const horiz = wheel.angleDelta.x !== 0 && wheel.angleDelta.y === 0;
                 ti.tray.scroll(ti.source, horiz ? wheel.angleDelta.x : wheel.angleDelta.y, horiz);
             }
-        }
-    }
-
-    // Dragging: the proxy carries the item key; drop targets are the panel and the arrow box.
-    Item {
-        id: dragProxy
-        width: ti.iconSize; height: ti.iconSize
-        Drag.active: ma.drag.active
-        Drag.dragType: Drag.Automatic
-        Drag.supportedActions: Qt.MoveAction
-        Drag.hotSpot.x: width / 2
-        Drag.hotSpot.y: height / 2
-        Drag.mimeData: ({ "application/x-elevenquick-tray": ti.source })
-        Drag.onDragFinished: dropAction => { dragProxy.x = 0; dragProxy.y = 0; ti.dragEnded(); }
-    }
-
-    // Small "pin to panel" button (overflow box only)
-    Rectangle {
-        visible: ti.showPin && (ma.containsMouse || pinArea.containsMouse)
-        anchors { top: parent.top; right: parent.right; margins: -2 }
-        width: 16; height: 16; radius: 8
-        color: Kirigami.Theme.highlightColor
-        Kirigami.Icon {
-            anchors.centerIn: parent
-            width: 10; height: 10
-            source: "window-pin"
-            color: Kirigami.Theme.highlightedTextColor
-            isMask: true
-        }
-        MouseArea {
-            id: pinArea
-            anchors.fill: parent
-            anchors.margins: -2
-            hoverEnabled: true
-            onClicked: ti.pinClicked()
         }
     }
 }
