@@ -94,11 +94,13 @@ Item {
         interactive: overflows
         clip: overflows
         boundsBehavior: Flickable.StopAtBounds
-        PC3.ScrollBar.vertical: PC3.ScrollBar { policy: flick.overflows ? PC3.ScrollBar.AsNeeded : PC3.ScrollBar.AlwaysOff }
+        PC3.ScrollBar.vertical: PC3.ScrollBar { id: scrollBar; policy: flick.overflows ? PC3.ScrollBar.AsNeeded : PC3.ScrollBar.AlwaysOff }
 
     ColumnLayout {
         id: content
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: full.pad }
+        // Room for the scroll bar, which would cover the tiles' arrows.
+        anchors.rightMargin: full.pad + (flick.overflows ? scrollBar.width : 0)
         spacing: full.cfg.spacing * 1.5
 
         // Update banner: at the very top; one click installs and restarts Plasma.
