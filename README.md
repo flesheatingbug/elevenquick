@@ -31,6 +31,7 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 - Live status on each tile, e.g. your connection name
 - **Pick a Wi-Fi network** and connect right in the popup, password box included
 - **Connect Bluetooth devices** in the popup, and *Add device…* opens KDE's pairing wizard
+- **Clipboard history**: search what you copied (text, files, and images if you allow them in *Clipboard settings*) and click to copy it again. It's Plasma's own history, so <kbd>Meta</kbd>+<kbd>V</kbd> shows the same list. Turn the tile on in *Configure → Tiles*
 - Right-click any tile to open its System Settings page
 - Brightness and volume sliders, with scroll support
 - Tiles your PC can't use hide themselves, e.g. Wi-Fi on a desktop
@@ -120,11 +121,11 @@ cd elevenquick
 sh install.sh
 ```
 
-> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or keep it just for the clipboard and hide its app entries (System Tray settings → Entries). Turn the clock on in *Configure → Clock & Notifications*.
+> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or hide its app entries (System Tray settings → Entries). Turn the clipboard on in *Configure → Tiles* and the clock on in *Configure → Clock & Notifications*.
 
 ### Requirements
 
-Plasma 6 (brightness needs Plasma 6.2+). It uses tools CachyOS and Arch already ship:
+Plasma 6 (brightness and clipboard history need Plasma 6.2+). It uses tools CachyOS and Arch already ship:
 `python3`, `busctl`, `curl`, `nmcli`, `bluetoothctl`, `powerprofilesctl`, `wpctl`, `spectacle`.
 If one is missing, its tile just hides.
 
@@ -164,6 +165,7 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 | System tray | `package/contents/code/tray.py`: talks to apps over D-Bus with `busctl`. Plasma 6 no longer gives widgets a tray service to use. |
 | App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
 | Updates | `package/contents/code/update.sh`: checks the latest GitHub release (no API, so no rate limit), installs with `kpackagetool6` |
+| Clipboard | Plasma's own clipboard module (Klipper), so nothing is stored twice |
 | Volume / mic | Plasma's own audio module, with `wpctl` as a fallback |
 
 ## 🚢 Releasing (maintainer)
