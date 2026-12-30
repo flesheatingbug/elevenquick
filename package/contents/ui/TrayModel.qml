@@ -20,6 +20,7 @@ Item {
     property Item menuAnchor: null
     property var currentMenu: null
     property bool busy: false
+    property string lastList: ""
 
     signal closeOverflow()
 
@@ -44,11 +45,13 @@ Item {
     function poll() {
         if (busy) return;
         busy = true;
-        py("list", out => {
+        qs.poll("python3 " + qs.q(helper) + " list", out => {
             busy = false;
+            if (out === lastList) return;
             let a;
             try { a = JSON.parse(out); } catch (e) { return; }
             if (!Array.isArray(a)) return;
+            lastList = out;
             const m = {};
             a.forEach(it => m[it.key] = it);
             items = m;

@@ -64,9 +64,12 @@ PlasmoidItem {
     // isn't in any panel (or system tray), so you never get two of each.
     property bool plasmaNotifWidget: true
     readonly property bool hostPopups: cfg.notifPopups === 1 || (cfg.notifPopups === 0 && !plasmaNotifWidget)
+    property bool checkingNotif: false
     function checkNotifWidget() {
-        run("grep -qsx 'plugin=org.kde.plasma.notifications' \"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\" && echo 1 || echo 0",
-            out => { const v = out.trim(); if (v === "0" || v === "1") plasmaNotifWidget = v === "1"; });
+        if (checkingNotif) return;
+        checkingNotif = true;
+        poll("grep -qsx 'plugin=org.kde.plasma.notifications' \"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\" && echo 1 || echo 0",
+            out => { checkingNotif = false; const v = out.trim(); if (v === "0" || v === "1") plasmaNotifWidget = v === "1"; });
     }
     Timer { interval: 30000; repeat: true; running: root.cfg.notifPopups === 0; triggeredOnStart: true; onTriggered: root.checkNotifWidget() }
 
@@ -147,28 +150,46 @@ PlasmoidItem {
         : "battery-missing"
 
     // ------------------------------------------------------------------- exec
+    // Command names must repeat. DataSource adds a property for every source name
+    // it has ever seen, never drops one, and rebuilds the whole set for each new
+    // name, on Plasma's main thread. A counter in the name made the panel slower
+    // with every command, for each copy of the widget.
     P5Support.DataSource {
         id: exec
         engine: "executable"
         connectedSources: []
         property var cbs: ({})
-        property int n: 0
+        property var used: ({})      // names the engine still holds
         onNewData: (sourceName, data) => {
+            // Joining a command that is still running first reports no data.
+            if (data["exit code"] === undefined) return;
             const cb = cbs[sourceName];
             delete cbs[sourceName];
             disconnectSource(sourceName);
             if (cb) cb(data["stdout"] || "", data["exit code"]);
         }
+        onSourceRemoved: sourceName => { delete used[sourceName]; }
+
+        // Always runs the command, even if the same one is still running.
         function run(cmd, cb) {
-            n += 1;
-            const src = cmd + " #eqs" + n;   // unique source -> commands never collapse
+            let slot = 0, src;
+            do { src = cmd + " #eqs" + Plasmoid.id + "." + slot++; } while (used[src]);
+            used[src] = true;
             if (cb) cbs[src] = cb;
+            connectSource(src);
+        }
+        // For repeated reads: copies of the widget on other panels share one run.
+        // The caller must wait for the answer before asking again.
+        function poll(cmd, cb) {
+            const src = cmd + " #eqs";
+            cbs[src] = cb;
             connectSource(src);
         }
     }
 
     function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
     function run(cmd, cb) { exec.run(cmd, cb); }
+    function poll(cmd, cb) { exec.poll(cmd, cb); }
     function sh(args, cb) { exec.run("sh " + q(scriptPath) + " " + args, cb); }
     function parseList(s) {
         try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -177,10 +198,13 @@ PlasmoidItem {
     function hold(k) { holds[k] = Date.now() + 4000; }
     function release(k) { delete holds[k]; }
 
-    function refresh() {
+    // `shared`: a timed read, which may be answered by another copy's run. After an
+    // action, leave it out so the answer can't predate the action.
+    function refresh(shared) {
         if (refreshing) return;
         refreshing = true;
-        sh("state " + q(cfg.darkScheme), out => {
+        const cmd = "sh " + q(scriptPath) + " state " + q(cfg.darkScheme);
+        (shared ? poll : run)(cmd, out => {
             refreshing = false;
             const o = {};
             out.split("\n").forEach(l => {
@@ -191,7 +215,8 @@ PlasmoidItem {
             for (const k in holds) {
                 if (holds[k] > now && st[k] !== undefined) o[k] = st[k];
             }
-            st = o;
+            // A new object re-evaluates every tile, so only swap it on a change.
+            if (JSON.stringify(o) !== JSON.stringify(st)) st = o;
         });
         if (expanded) refreshCustom();
     }
@@ -206,8 +231,8 @@ PlasmoidItem {
         });
     }
 
-    Timer { interval: 2500; repeat: true; running: root.expanded; triggeredOnStart: true; onTriggered: root.refresh() }
-    Timer { interval: 20000; repeat: true; running: !root.expanded; triggeredOnStart: true; onTriggered: root.refresh() }
+    Timer { interval: 2500; repeat: true; running: root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
+    Timer { interval: 20000; repeat: true; running: !root.expanded; triggeredOnStart: true; onTriggered: root.refresh(true) }
 
     // ------------------------------------------------- popup sub-pages (wifi, bt)
     property string page: ""
@@ -260,7 +285,7 @@ PlasmoidItem {
     property real pendingVol: 0
     property real pendingBright: 0
     Timer { id: volTimer; interval: 70; onTriggered: root.sh("vol " + Math.round(root.pendingVol * 100)) }
-    Timer { id: brightTimer; interval: 70; onTriggered: root.sh("brightness " + Math.round(root.pendingBright * 100)) }
+    Timer { id: brightTimer; interval: 70; onTriggered: root.sendBrightness() }
 
     function setVolume(f) {
         f = Math.max(0, Math.min(1, f));
@@ -268,6 +293,18 @@ PlasmoidItem {
         hold("vol"); patch("vol", String(f));
         pendingVol = f;
         if (!volTimer.running) volTimer.start();
+    }
+    // One at a time: each run talks to every screen, so runs piled up on a drag.
+    property bool brightBusy: false
+    property bool brightAgain: false
+    function sendBrightness() {
+        if (brightBusy) { brightAgain = true; return; }
+        brightBusy = true;
+        brightAgain = false;
+        sh("brightness " + Math.round(pendingBright * 100), () => {
+            brightBusy = false;
+            if (brightAgain) sendBrightness();
+        });
     }
     function setBrightness(f) {
         f = Math.max(0.01, Math.min(1, f));
