@@ -26,13 +26,14 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 
 ### ⚡ Quick settings
 - Network, Wi-Fi, Bluetooth, Airplane mode
-- Power saver, Night light, Dark mode
+- Power & battery, Night light, Dark mode
 - Do not disturb, Microphone, Screenshot, Lock
 - Live status on each tile, e.g. your connection name
-- **Pick a Wi-Fi network** and connect right in the popup, password box included
-- **Connect Bluetooth devices** in the popup, and *Add device…* opens KDE's pairing wizard
-- Right-click any tile to open its System Settings page
+- Click a tile to switch it, or its arrow to open its page (or let the whole tile open the page)
+- **Media player card** with cover, playback buttons and a seek bar ★
 - Brightness and volume sliders, with scroll support
+- **USB drives**: safe eject right from the popup ★
+- Right-click any tile to open its System Settings page
 - Tiles your PC can't use hide themselves, e.g. Wi-Fi on a desktop
 
 </td>
@@ -52,6 +53,26 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 <tr>
 <td valign="top">
 
+### 📶 Network, VPN and Bluetooth
+- **Pick a Wi-Fi network** and connect right in the popup, password box included
+- Live ping, LAN and WAN address with a copy button, and a **speed test** ★
+- **VPN and WireGuard** profiles ★
+- Warnings for networks with outdated security ★
+- **Connect Bluetooth devices**, and *Add device…* opens KDE's pairing wizard
+
+</td>
+<td valign="top">
+
+### 🔋 Power and sound
+- Battery page: watts, health, charge cycles ★
+- **Power saver / Balanced / Performance**, by hand or automatically: on battery, while a game runs or under heavy load ★
+- **Pick your sound output and microphone**, with a left/right speaker test ★
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 ### 🚀 Shortcuts and custom tiles
 - App shortcut grid: pick apps from a **searchable list**
 - Custom toggle tiles with on, off and state commands (VPNs, services, Docker stacks…)
@@ -64,6 +85,8 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 - Close, clear all, click to open, action buttons, Do not disturb
 - Unread count in the panel
 - **Pop-ups included**: shown automatically when Plasma's Notifications widget isn't there, so you never get two
+- Picture and GIF previews, and two-step codes shown large with a copy button ★
+- In the clock's popup, in quick settings or on a page of their own
 
 </td>
 </tr>
@@ -89,6 +112,8 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 </tr>
 </table>
 
+<sub>★ From [KimpiegamesYT1's version](https://github.com/KimpiegamesYT1/elevenquick), see [Credits](#-credits).</sub>
+
 ## 📸 Screenshots
 
 <div align="center">
@@ -103,7 +128,15 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
 
 ## 📦 Install
 
-**Option 1: release file (easiest)**
+**Option 1: one line (easiest)**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flesheatingbug/elevenquick/main/install.sh | sh
+```
+
+This downloads the latest release, checks its SHA-256, installs it and puts it on your panel. If you already had it, Plasma restarts to load the new version. Add options after `sh`, e.g. `| sh -s -- --no-panel`: `--no-panel`, `--no-restart` or `--uninstall`.
+
+**Option 2: release file**
 
 1. Download **[elevenquick.plasmoid](https://github.com/flesheatingbug/elevenquick/raw/main/releases/elevenquick.plasmoid)** (always the latest version).
 2. Run:
@@ -112,7 +145,7 @@ Toggles, sliders, app shortcuts and your tray icons in one tidy, fully configura
    ```
 3. Right-click your panel → **Add Widgets** → **Eleven Quick Settings**.
 
-**Option 2: from source**
+**Option 3: from source**
 
 ```sh
 git clone https://github.com/flesheatingbug/elevenquick
@@ -124,13 +157,18 @@ sh install.sh
 
 ### Requirements
 
-Plasma 6 (brightness needs Plasma 6.2+). It uses tools CachyOS and Arch already ship:
-`python3`, `busctl`, `curl`, `nmcli`, `bluetoothctl`, `powerprofilesctl`, `wpctl`, `spectacle`.
-If one is missing, its tile just hides.
+**Plasma 6.4 or newer.** Almost everything comes from Plasma's own modules. `curl` is used for updates, `python3` for some tray icons and the speed test, `spectacle` for the Screenshot tile. If something is missing, only that feature hides.
+
+### What it contacts online
+
+- **GitHub**, to look for updates (can be turned off).
+- **Cloudflare (1.1.1.1)**, for the ping and your WAN address, only while the network page is open.
+- **OVHcloud**, only when you start a speed test.
+- **Discord, Tenor, Giphy, Imgur or Klipy**, to load a preview when a notification links to a picture there (can be turned off).
 
 ## 🔄 Updating
 
-When a new version comes out, a banner appears at the bottom of the popup. Click **Update**, then **Restart**.
+When a new version comes out, a banner appears at the top of the popup. Click **Update**: Plasma restarts to load it, and a "What's new" window shows what changed.
 You can also go to *Configure → Updates* to check now or turn off automatic checks.
 
 To update by hand:
@@ -159,21 +197,28 @@ kpackagetool6 -t Plasma/Applet -r com.github.flesheatingbug.elevenquick
 
 | Part | How |
 |---|---|
-| Toggles | `package/contents/code/eqs.sh`: one small, readable shell script |
-| Wi-Fi / Bluetooth pages | `package/contents/code/net.py`: `nmcli` and `bluetoothctl` |
-| System tray | `package/contents/code/tray.py`: talks to apps over D-Bus with `busctl`. Plasma 6 no longer gives widgets a tray service to use. |
+| Tiles, sliders, battery, network | `package/contents/ui/backends/`: Plasma's own modules and D-Bus, updated when something changes |
+| Actions and fallbacks | `package/contents/code/eqs.sh`: one readable shell script |
+| System tray | `TrayModel.qml` talks to apps over D-Bus inside the widget; `code/tray.py` only helps with raw-image icons and Electron apps |
+| Speed test | `package/contents/code/speedtest.py`: OVHcloud's public test server |
 | App list | `package/contents/code/apps.py`: reads your installed `.desktop` files |
-| Updates | `package/contents/code/update.sh`: checks the latest GitHub release (no API, so no rate limit), installs with `kpackagetool6` |
-| Volume / mic | Plasma's own audio module, with `wpctl` as a fallback |
+| Updates | `package/contents/code/update.sh`: checks the latest release on GitHub (no API, so no rate limit), verifies its SHA-256, installs with `kpackagetool6` |
+| Checks | `sh check.sh`: the same checks and tests that run on GitHub |
 
 ## 🚢 Releasing (maintainer)
+
+First write what's new in `releases/notes.md` (`## New`, `## Changed`, `## Fixed`) and commit your changes. Then, on `main`:
 
 ```sh
 sh make-release.sh 1.4.0
 ```
 
-This bumps the version, builds `releases/elevenquick.plasmoid`, updates `releases/latest.json` and pushes. Installed widgets offer the update from their popup. To also make an entry on the GitHub Releases page, run the **Release** workflow from the Actions tab.
+This bumps the version, builds `releases/elevenquick.plasmoid`, updates `releases/latest.json` with its checksum, runs the checks and pushes. Installed widgets offer the update from their popup and show the notes afterwards. A workflow also publishes it on the GitHub Releases page.
+
+## 🙏 Credits
+
+**[KimpiegamesYT1](https://github.com/KimpiegamesYT1)** built a large part of this widget in [their own version of it](https://github.com/KimpiegamesYT1/elevenquick), and that work is merged here with its full history: the features marked ★ above, the rewrite that made it much lighter in the background, the in-widget tray and notification pop-ups, the new settings pages, the one-line installer and the automated checks. Many thanks!
 
 ## 📄 Licence
 
-GPL-2.0-or-later
+GPL-2.0-or-later, see [LICENSE](LICENSE). Original work © flesheatingbug, merged changes © KimpiegamesYT1.

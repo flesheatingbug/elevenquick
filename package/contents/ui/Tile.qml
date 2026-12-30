@@ -17,10 +17,34 @@ Item {
     readonly property bool hasMore: !!info.settings || !!info.page
     readonly property color fg: on ? qs.activeFg : Kirigami.Theme.textColor
 
-    visible: !!info.available || !cfg.hideUnavailable
+    readonly property int span: Math.max(1, Math.min(info.span || 1, cfg.columns))
+
+    // A click switches the tile and the arrow opens its page, unless set to
+    // open the page straight away. "Network" has nothing to switch.
+    readonly property bool opensPage: !!info.page && (cfg.tileOpensPage || key === "network")
+    function activate() {
+        if (!info.available)
+            return;
+        if (opensPage) qs.page = info.page;
+        else qs.toggleTile(key);
+    }
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: info.label
+    Accessible.onPressAction: activate()
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
+    Accessible.description: info.sub || ""
+    Keys.onMenuPressed: if (hasMore) qs.openMore(info)
+
+    visible: !info.hidden && (!!info.available || !cfg.hideUnavailable)
     Layout.fillWidth: true
-    Layout.preferredWidth: 10
-    implicitHeight: face.height + (label.visible ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
+    Layout.columnSpan: span
+    Layout.preferredWidth: 10 * span
+    // Not label.visible: that also turns false while the main page is hidden,
+    // which shrank the popup whenever a sub-page opened.
+    implicitHeight: face.height + (!pill && cfg.showLabels ? label.implicitHeight + Kirigami.Units.smallSpacing : 0)
 
     Rectangle {
         id: face
@@ -37,6 +61,16 @@ Item {
 
         Behavior on color { ColorAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
+
+        // Keyboard focus
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: tile.activeFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Kirigami.Theme.focusColor
+        }
 
         // hover sheen
         Rectangle {
@@ -101,6 +135,7 @@ Item {
 
                 Kirigami.Icon {
                     source: tile.info.icon
+                    fallback: tile.info.fallback || "unknown"
                     Layout.preferredWidth: tile.cfg.iconSize
                     Layout.preferredHeight: tile.cfg.iconSize
                     color: tile.fg
@@ -112,6 +147,7 @@ Item {
                     PC3.Label {
                         Layout.fillWidth: true
                         text: tile.info.label
+                        textFormat: Text.PlainText
                         color: tile.fg
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
@@ -120,6 +156,7 @@ Item {
                         Layout.fillWidth: true
                         visible: tile.cfg.showSubtitles && text.length > 0
                         text: tile.info.sub || ""
+                        textFormat: Text.PlainText
                         color: tile.fg
                         opacity: 0.75
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -135,6 +172,7 @@ Item {
                 width: tile.cfg.iconSize
                 height: tile.cfg.iconSize
                 source: tile.info.icon
+                fallback: tile.info.fallback || "unknown"
                 color: tile.fg
                 isMask: true
             }
@@ -150,7 +188,7 @@ Item {
                     if (mouse.button === Qt.RightButton) {
                         if (tile.hasMore) tile.qs.openSettings(tile.info.settings);
                     } else {
-                        tile.qs.toggleTile(tile.key);
+                        tile.activate();
                     }
                 }
             }
@@ -164,6 +202,7 @@ Item {
         width: face.width
         horizontalAlignment: Text.AlignHCenter
         text: tile.info.label
+        textFormat: Text.PlainText
         elide: Text.ElideRight
         font.pointSize: Kirigami.Theme.smallFont.pointSize
     }

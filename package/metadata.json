@@ -3,10 +3,13 @@
         "Authors": [
             {
                 "Name": "flesheatingbug"
+            },
+            {
+                "Name": "KimpiegamesYT1"
             }
         ],
         "Category": "System Information",
-        "Description": "A sleek, configurable Windows 11-style quick settings panel",
+        "Description": "A sleek, configurable quick settings panel and system tray",
         "Icon": "preferences-system",
         "Id": "com.github.flesheatingbug.elevenquick",
         "License": "GPL-2.0-or-later",
@@ -15,5 +18,5 @@
         "Website": "https://github.com/flesheatingbug/elevenquick"
     },
     "KPackageStructure": "Plasma/Applet",
-    "X-Plasma-API-Minimum-Version": "6.0"
+    "X-Plasma-API-Minimum-Version": "6.4"
 }
