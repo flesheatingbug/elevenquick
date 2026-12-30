@@ -21,10 +21,6 @@ KCM.SimpleKCM {
     property alias cfg_clockBold: clockBold.checked
     property alias cfg_calendarWeekNumbers: calendarWeekNumbers.checked
     property alias cfg_calendarFirstDay: calendarFirstDay.currentIndex
-    property alias cfg_notifEnabled: notifEnabled.checked
-    property alias cfg_notifPlace: notifPlace.currentIndex
-    property alias cfg_notifPopups: notifPopups.currentIndex
-    property alias cfg_notifBadge: notifBadge.checked
 
     // Live preview of the formats picked below.
     property date now: new Date()
@@ -151,37 +147,6 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: calendarWeekNumbers
             text: i18n("Show week numbers")
-        }
-
-        Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("Notifications") }
-
-        QQC2.CheckBox {
-            id: notifEnabled
-            Kirigami.FormData.label: i18n("Notifications:")
-            text: i18n("Show your notifications in this widget")
-        }
-        QQC2.ComboBox {
-            id: notifPlace
-            enabled: notifEnabled.checked
-            Kirigami.FormData.label: i18n("Show them in:")
-            model: [i18n("The clock's popup (quick settings if no clock)"), i18n("The quick settings popup")]
-        }
-        QQC2.CheckBox {
-            id: notifBadge
-            enabled: notifEnabled.checked
-            text: i18n("Show the unread count in the panel")
-        }
-        QQC2.ComboBox {
-            id: notifPopups
-            Kirigami.FormData.label: i18n("Pop-ups:")
-            model: [i18n("Automatic"), i18n("Always show them from this widget"), i18n("Never")]
-        }
-        QQC2.Label {
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-            wrapMode: Text.WordWrap
-            opacity: 0.7
-            font: Kirigami.Theme.smallFont
-            text: i18n("Automatic shows pop-ups from this widget only when Plasma's own Notifications widget isn't in a panel or system tray, so you can remove it without losing pop-ups and never get two of each. Timeouts, position, Do not disturb and per-app rules still come from System Settings > Notifications.")
         }
     }
 }

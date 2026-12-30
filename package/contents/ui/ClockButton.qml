@@ -21,7 +21,7 @@ MouseArea {
     readonly property bool stacked: dateText !== "" && (vertical || (cfg.clockStacked && thickness >= Kirigami.Units.gridUnit * 1.9))
     readonly property real autoPx: stacked ? Math.max(9, Math.min(thickness * 0.34, Kirigami.Units.gridUnit * 0.85))
                                            : Math.max(9, Math.min(thickness * 0.5, Kirigami.Units.gridUnit * 0.85))
-    readonly property int badge: cfg.notifEnabled && cfg.notifBadge && qs.notif ? qs.notif.unread : 0
+    readonly property int badge: cfg.notifBadge ? qs.unread : 0
     readonly property bool dnd: cfg.notifEnabled && qs.notif ? qs.notif.active : false
 
     hoverEnabled: true

@@ -20,7 +20,7 @@ PlasmaCore.Dialog {
 
     onVisibleChanged: {
         if (visible) { calendar.today = new Date(); calendar.goToday(); }
-        else if (showNotifs && qs.notif) qs.notif.markAllRead();
+        else if (showNotifs) qs.notifHost.markAllRead();
     }
 
     mainItem: Item {
