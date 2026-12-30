@@ -6,7 +6,11 @@
 - Network page: ping, LAN and WAN address, VPN and WireGuard, and a speed test.
 - USB drives: a card with safe eject while one is plugged in.
 - Notifications: picture previews, two-step codes with a copy button, file transfers, and a choice of when pop-ups close.
+- Clipboard history tile. It is off by default; add it under Tiles in the settings.
 - This window, which shows what's new after an update.
+
+## Fixed
+- The panel no longer gets slower the longer Plasma runs.
 
 ## Changed
 - Plasma 6.4 or newer is now required.

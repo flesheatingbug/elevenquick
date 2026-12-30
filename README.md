@@ -154,7 +154,7 @@ cd elevenquick
 sh install.sh
 ```
 
-> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or hide its app entries (System Tray settings → Entries). Turn the clipboard on in *Configure → Tiles* and the clock on in *Configure → Clock & Notifications*.
+> 💡 This widget can replace Plasma's own System Tray, Notifications widget and Digital Clock. If you keep Plasma's tray, app icons show up twice: either remove it, or hide its app entries (System Tray settings → Entries). Turn the clipboard on in *Configure → Tiles* and the clock on in *Configure → Clock & Calendar*.
 
 ### Requirements
 
